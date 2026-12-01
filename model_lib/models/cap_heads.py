@@ -19,7 +19,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-from utils.hi_schema import N_HI
+from utils.hi_schema import N_HI, get_hi_category_counts
 
 _HEAD_IN = N_HI + N_HI + 1 + 1  # 64+64+1+1 = 130
 _D_CNN = 3  # RawCNN 출력 차원 — 3개 의미고정 스칼라 [h_scen,h_intensity,h_soh]
@@ -84,6 +84,14 @@ class TransformerHead(nn.Module):
       마지막 Token: meta (2-dim) — direction + cap_init
 
     각 토큰을 d_model로 선형 투영 후 TransformerEncoder → mean pool → 스칼라 출력.
+
+    2026-11-07 옵션(기본값이면 기존과 100% 동일, state_dict 키도 같음):
+      hi_tokens="category": raw HI 블록(drop_probe=True 전용)을 한 토큰 대신 HI 카테고리
+                 (stat/diff/lfp/morph, hi_schema.get_hi_category_counts) 토큰 4개로 나눈다
+      readout="cls"      : 평균 대신 학습 가능한 CLS 토큰을 맨 앞에 붙이고 그 출력으로 읽는다
+      attn_off=True      : 각 토큰이 자기 자신만 보도록 attention을 막는다(토큰 간 상호작용
+                 제거 어블레이션, readout="mean" 전용 — CLS는 다른 토큰을 못 보면 의미 없음)
+      n_out>1            : 스칼라 대신 n_out개 logit(HL-Gauss 칸별 logit)을 낸다
     """
 
     def __init__(
@@ -96,15 +104,38 @@ class TransformerHead(nn.Module):
         with_raw_cnn: bool = False,
         n_kernel_hi: int = 0,
         drop_probe: bool = False,
+        hi_tokens: str = "block",
+        readout: str = "mean",
+        attn_off: bool = False,
+        n_out: int = 1,
     ):
         super().__init__()
+        if hi_tokens not in ("block", "category"):
+            raise ValueError(f"tr_hi_tokens은 'block' | 'category' (받은 값: {hi_tokens!r})")
+        if readout not in ("mean", "cls"):
+            raise ValueError(f"tr_readout은 'mean' | 'cls' (받은 값: {readout!r})")
+        if hi_tokens == "category" and not drop_probe:
+            raise NotImplementedError("tr_hi_tokens='category'는 raw HI 블록이 1개인 경우"
+                                      "(drop_probe_from_regression 또는 probe_union_into_scen)만 지원합니다.")
+        if attn_off and readout == "cls":
+            raise ValueError("tr_attn_off=True는 tr_readout='mean'과만 쓸 수 있습니다(CLS가 다른 토큰을 못 봄).")
         self.with_raw_cnn = with_raw_cnn
         self.n_kernel_hi = n_kernel_hi
         self.drop_probe = drop_probe
+        self.hi_tokens = hi_tokens
+        self.readout = readout
+        self.attn_off = attn_off
+        self.n_out = n_out
         # drop_probe=True(2026-10-21): probe_x 토큰 자체를 안 만든다 — 입력에 probe_x
         # 블록이 없으므로(scr_model.py forward() 참고) probe_embed가 필요 없다.
         self.probe_embed = nn.Linear(N_HI, d_model) if not drop_probe else None
-        self.scen_embed  = nn.Linear(N_HI, d_model)
+        if hi_tokens == "category":
+            self.cat_sizes = [n for _, n in get_hi_category_counts()]
+            self.scen_embed = None
+            self.cat_embeds = nn.ModuleList([nn.Linear(n, d_model) for n in self.cat_sizes])
+        else:
+            self.scen_embed = nn.Linear(N_HI, d_model)
+        self.cls_token = nn.Parameter(torch.randn(1, 1, d_model) * 0.02) if readout == "cls" else None
         self.meta_embed  = nn.Linear(2, d_model)
         # 커널 융합 HI 블록(kernel.py 산출물) — probe/scen과 마찬가지로
         # 별도 semantic 토큰 1개로 투영한다. scr_model.py의 concat 순서(probe‖scen‖kernel‖
@@ -121,11 +152,17 @@ class TransformerHead(nn.Module):
             norm_first=True,     # Pre-LN: 학습 안정성 향상
         )
         self.encoder = nn.TransformerEncoder(enc_layer, num_layers=n_layers)
-        self.output  = nn.Linear(d_model, 1)
+        self.output  = nn.Linear(d_model, n_out)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x: (B, 130) 또는 (B, 133) — with_raw_cnn 여부에 따라(drop_probe=True면 N_HI만큼 더 좁음)
-        if self.drop_probe:
+        if self.drop_probe and self.hi_tokens == "category":
+            tokens, start = [], 0
+            for n, emb in zip(self.cat_sizes, self.cat_embeds):
+                tokens.append(emb(x[:, start: start + n]).unsqueeze(1))   # (B, 1, d)
+                start += n
+            offset = N_HI
+        elif self.drop_probe:
             scen_x = x[:, :N_HI]                              # (B, 64) — probe_x 블록 자체가 없음
             t1 = self.scen_embed(scen_x).unsqueeze(1)         # (B, 1, d)
             tokens = [t1]
@@ -151,10 +188,17 @@ class TransformerHead(nn.Module):
         meta = x[:, offset:]                                  # (B, 2)
         tokens.append(self.meta_embed(meta).unsqueeze(1))
 
-        tokens = torch.cat(tokens, dim=1)             # (B, 3/4, d)
-        out    = self.encoder(tokens)                  # (B, 3/4, d)
-        pooled = out.mean(dim=1)                       # (B, d)
-        return self.output(pooled).squeeze(-1)         # (B,)
+        if self.cls_token is not None:
+            tokens.insert(0, self.cls_token.expand(x.size(0), -1, -1))
+        tokens = torch.cat(tokens, dim=1)             # (B, T, d)
+        mask = None
+        if self.attn_off:   # True = 못 봄 — 대각선만 열어 각 토큰이 자기 자신만 보게 한다
+            T = tokens.size(1)
+            mask = ~torch.eye(T, dtype=torch.bool, device=x.device)
+        out    = self.encoder(tokens, mask=mask)       # (B, T, d)
+        pooled = out[:, 0] if self.cls_token is not None else out.mean(dim=1)   # (B, d)
+        logits = self.output(pooled)
+        return logits.squeeze(-1) if self.n_out == 1 else logits   # (B,) 또는 (B, n_out)
 
 
 # ---------------------------------------------------------------------------
@@ -441,6 +485,12 @@ def build_cap_head(model_cfg: dict, d_head: int = 128, dropout: float = 0.1,
             "추가하려면 함께 수정이 필요합니다."
         )
 
+    # HL-Gauss(2026-11-07): 회귀 헤드가 스칼라 대신 칸별 logit(hl_n_bins개)을 낸다 — 기댓값
+    # 변환은 scr_model.py forward()가 한다. 지금은 transformer 헤드만 지원.
+    n_out = int(model_cfg.get("hl_n_bins", 1)) if model_cfg.get("reg_loss", "mse") == "hl_gauss" else 1
+    if n_out > 1 and rtype != "transformer":
+        raise NotImplementedError(f"reg_loss='hl_gauss'는 아직 transformer 헤드만 지원합니다 (rtype={rtype}).")
+
     head_in = (_HEAD_IN_WITH_CNN if with_raw_cnn else _HEAD_IN) + n_kernel_hi
     if drop_probe:
         head_in -= N_HI
@@ -459,6 +509,10 @@ def build_cap_head(model_cfg: dict, d_head: int = 128, dropout: float = 0.1,
             with_raw_cnn=with_raw_cnn,
             n_kernel_hi=n_kernel_hi,
             drop_probe=drop_probe,
+            hi_tokens=model_cfg.get("tr_hi_tokens", "block"),
+            readout=model_cfg.get("tr_readout", "mean"),
+            attn_off=bool(model_cfg.get("tr_attn_off", False)),
+            n_out=n_out,
         )
 
     if rtype in ("i_transformer", "itransformer"):

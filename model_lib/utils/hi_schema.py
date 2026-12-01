@@ -142,6 +142,18 @@ def get_hi_cost_vector(seg: str) -> list[float]:
     return [CATEGORY_COSTS[cat] for cat, _ in _iter_included_hi_keys()]
 
 
+def get_hi_category_counts() -> list[tuple[str, int]]:
+    """(category, HI 개수)를 _iter_included_hi_keys 순서(stat->diff->lfp->morph)로 반환한다 —
+    HI 블록이 카테고리별로 연속 구간이라 cap_heads.py의 카테고리 토큰 분할에 쓴다(2026-11-07)."""
+    counts: list[tuple[str, int]] = []
+    for cat, _ in _iter_included_hi_keys():
+        if counts and counts[-1][0] == cat:
+            counts[-1] = (cat, counts[-1][1] + 1)
+        else:
+            counts.append((cat, 1))
+    return counts
+
+
 def get_native_hi_cols() -> list[str]:
     """native seg pkl 포맷의 HI 컬럼명(세그 접미사 없음, 예: "stat_v_mean_cw") —
     model_lib/datasets/segment_dataset.py의 _get_native_hi_cols()를 여기로 통합

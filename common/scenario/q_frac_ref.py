@@ -171,14 +171,20 @@ def calib_path_tag(params: dict) -> str:
     같은 캐시를 조용히 공유해버림). calibration_period 미설정(기본)이면 빈 문자열을
     돌려줘 기존 경로와 100% 동일하게 유지한다(하위 호환).
     """
+    # 2026-11-18: 기준 용량 고정(ref_hold_period) 조각도 여기서 붙인다 — 경로 태그를 조립하는
+    # 네 곳(logics/parameters/seg_diagnose/visualize_results)이 모두 이 함수를 이미 호출하므로,
+    # 별도 헬퍼를 만들면 네 곳을 다 고쳐야 하지만 여기 붙이면 자동으로 반영된다.
+    # ref_hold_period 미설정이면 빈 조각이라 기존 경로와 100% 동일(하위 호환).
+    hold = params.get("ref_hold_period")
+    hold_sfx = f"_hold-{int(hold)}" if hold else ""
     period = params.get("calibration_period")
     if not period:
-        return ""
+        return hold_sfx
     mode = str(params.get("calibration_mode", "drift_only"))
     jitter = int(params.get("calibration_jitter", 0) or 0)
     mode_sfx = "" if mode == "drift_only" else f"_{mode}"
     jitter_sfx = f"_j{jitter}" if jitter else ""
-    return f"_calib-{int(period)}{mode_sfx}{jitter_sfx}"
+    return f"_calib-{int(period)}{mode_sfx}{jitter_sfx}{hold_sfx}"
 
 
 def n2_path_tag(params: dict) -> str:
@@ -235,6 +241,13 @@ class QFracRefSegmenter(QFracWideSegmenter):
         calibration_jitter: int = 0,            # 재보정 주기를 ±jitter 사이클 흔듦 (0=정확히 주기대로)
         # ── 센서 offset 오차 (2026-09-04, 모듈 docstring 참고) ──────────────
         offset_amp: float = 0.0,          # 센서 영점오차 최대진폭 (A 단위). 0=비활성(하위호환)
+        # ── 기준 용량 고정 (2026-11-18, 리비전 대비 민감도 분석) ─────────────
+        # N을 주면 기준 용량을 "마지막 용량 재보정 시점"의 그 방향 전체 전하량으로 고정한다.
+        # 재보정은 가용 사이클 순번 0, N, 2N, ...에서 일어나고, 순번 i(>=1) 사이클은
+        # 순번 ((i-1)//N)*N 사이클의 전하량을 쓴다. N=1이면 ref_lag=1과 정확히 같다.
+        # 노이즈(bias/drift/offset)는 기존과 같이 이 고정값 위에 얹는다. calibration_period
+        # (노이즈 드리프트 리셋)와는 별개 축이다. None=비활성(기존 동작 100% 보존).
+        ref_hold_period: int | None = None,
         **kwargs,
     ):
         # 범위 모드면 부모의 `0 < n2 < n1` 검증을 통과시키기 위해 n2를 격자 하한으로
@@ -296,6 +309,21 @@ class QFracRefSegmenter(QFracWideSegmenter):
         if offset_amp < 0:
             raise ValueError(f"q_frac_ref: offset_amp은 0 이상이어야 합니다. 현재 offset_amp={offset_amp}")
         self.offset_amp = float(offset_amp)
+
+        if ref_hold_period is not None:
+            if int(ref_hold_period) <= 0:
+                raise ValueError(
+                    f"q_frac_ref: ref_hold_period은 None 또는 양의 정수여야 합니다. "
+                    f"현재 ref_hold_period={ref_hold_period}"
+                )
+            if self.ref_lag < 1:
+                # lag=0은 "그 사이클 자신"을 쓰는 설정이라 과거 재보정 값을 고정한다는
+                # 의미와 충돌한다 — 조용히 무시하지 않고 막는다.
+                raise ValueError(
+                    "q_frac_ref: ref_hold_period는 ref_lag >= 1일 때만 쓸 수 있습니다 "
+                    f"(현재 ref_lag={self.ref_lag})."
+                )
+        self.ref_hold_period = int(ref_hold_period) if ref_hold_period is not None else None
         # (셀,방향) -> 고정 offset 오차(A). bias와 동일 관례로 첫 호출 시 확정.
         self._offset_err: dict[tuple[str, int], float] = {}
         # (셀,방향) -> 마지막 재보정(또는 첫 관측) 사이클. 재보정 트리거 판정용.
@@ -522,7 +550,16 @@ class QFracRefSegmenter(QFracWideSegmenter):
         hist = self._q_hist.setdefault(key, [])
         hist.append((int(cycle), q_this))
 
-        if self.ref_lag <= 0 or len(hist) <= self.ref_lag:
+        if self.ref_hold_period is not None:
+            # 기준 용량 고정 모드(2026-11-18) — 순번 i 사이클은 마지막 재보정 순번
+            # ((i-1)//N)*N 사이클의 전하량을 쓴다. 첫 사이클(i=0)은 콜드스타트 폴백.
+            i = len(hist) - 1
+            if i == 0:
+                q_ref_raw = q_this
+            else:
+                cal = ((i - 1) // self.ref_hold_period) * self.ref_hold_period
+                q_ref_raw = hist[cal][1]
+        elif self.ref_lag <= 0 or len(hist) <= self.ref_lag:
             # lag=0(초기 구현 기본값) 또는 콜드스타트(§4.5: 이 (셀,방향)에서 아직
             # ref_lag개만큼의 과거 이력이 없음) → 그 사이클 자신으로 폴백.
             q_ref_raw = q_this
@@ -691,4 +728,7 @@ class QFracRefSegmenter(QFracWideSegmenter):
             # offset_amp=0(기본) 런의 경로/spec은 예전과 100% 동일하게 유지(하위 호환,
             # offset_path_tag와 동일 원칙).
             spec.params["offset_amp"] = self.offset_amp
+        if self.ref_hold_period is not None:
+            # 미사용 런의 spec/경로는 예전과 100% 동일하게 유지(calib_path_tag와 동일 원칙).
+            spec.params["ref_hold_period"] = self.ref_hold_period
         return spec

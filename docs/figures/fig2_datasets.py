@@ -1,20 +1,20 @@
 """Figure 1 -- the three datasets and the six scenarios (2026-11-04).
 
 Replaces fig1_problem_scenario_definition.py. One column per dataset (MIT LFP, HUST LFP, TJU NCM).
-(a) Current and voltage of one early-life cycle of a representative cell with the protocol steps.
+(a) Current and voltage of one early-life cycle of a representative cell with the protocol steps
+    (charge part solid, discharge part dashed).
 (b) Charge (solid) and discharge (dashed) voltage against SOC at several aging stages with the three
     SOC zones shaded. Charge SOC = q_frac, discharge SOC = 1 - q_frac (Section 2.2), so the zone bands
     define all six scenarios.
 (c) Charge dQ/dV against voltage at the same aging stages (CC part only, Gaussian-smoothed).
-(c) SOH of every cell against cycle in one panel, colored by dataset; representative cells highlighted.
-(d) Segment placement in the three zones for w_seg = 0.10 / 0.20 / 0.30 with the overlap of the segments
-    of a zone hatched (moved here from the former window-sweep figure on 2026-11-05).
-(e) Voltage span captured by a segment against its centre on the early-life charge curves of the
-    representative cells (shape content of a segment).
+(c) SOH of every cell against cycle, one panel per dataset; representative cells highlighted. SOH is
+    the discharge capacity ratio in every dataset, so the curves are dashed like the discharge in (a)(b).
+Former (d) segment placement and (e) voltage span removed on 2026-11-09 (span moved to Figure 8(b));
+panel_seg / panel_span are kept for reference.
 
 Data: DATA_4_HI_ROOT/clean/<ds>/<cell>.pkl (cleaned time series) and the per-cycle capacity tables of
       q_frac_ref/<config>/cycle/<ds>/*.pkl (SOH = capacity / first valid cycle capacity).
-Run:  python docs/figures/fig1_datasets.py   (LFP_SOH_ESTIMATION env)
+Run:  python docs/figures/fig2_datasets.py   (LFP_SOH_ESTIMATION env)
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize
 from matplotlib.cm import ScalarMappable
+from matplotlib.lines import Line2D
 from scipy.ndimage import gaussian_filter1d
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -144,11 +145,16 @@ def panel_a(ax, ds, ts, cyc_tab, report):
     t = (c.time_s.values - c.time_s.values[0]) / 60.0
     i, v = c.current_A.values, c.voltage_V.values
     ax.axhline(0, color=FAINT, lw=0.4)
-    ax.plot(t, i / cap, color=SUBINK, lw=0.8)
-    ax.set_ylabel("C-rate", color=SUBINK)
+    # 2026-11-10: charge part solid and discharge part dashed, as in (b); one shared point keeps the line joined
+    kd = len(split(c)[0])
+    parts = [(slice(0, kd + 1), "-"), (slice(max(kd - 1, 0), len(c)), "--")]
+    for sl, ls in parts:
+        ax.plot(t[sl], i[sl] / cap, color=SUBINK, lw=0.8, ls=ls)
+    ax.set_ylabel("C-rate", color=SUBINK, labelpad=1)
     ax2 = ax.twinx()
-    ax2.plot(t, v, color=DATASET_COLOR[ds], lw=1.0)
-    ax2.set_ylabel("Voltage (V)", color=DATASET_COLOR[ds])
+    for sl, ls in parts:
+        ax2.plot(t[sl], v[sl], color=DATASET_COLOR[ds], lw=1.0, ls=ls)
+    ax2.set_ylabel("Voltage (V)", color=DATASET_COLOR[ds], labelpad=2)
     ax2.tick_params(axis="y", colors=DATASET_COLOR[ds])
     ax.set_xlim(t[0], t[-1])
     ax.set_xlabel("Time (min)")
@@ -239,16 +245,17 @@ def panel_c(ax, ds, ts, picks, report):
 
 
 def panel_d(ax, ds, cells, report):
+    # 2026-11-10: SOH comes from the discharge capacity in all three datasets, so every curve is dashed
     rep = CELL[ds][0]
     ends = []
     for name, c in cells.items():
         if name != rep:
-            ax.plot(c.cycle, c.soh, color=DATASET_COLOR[ds], lw=0.3, alpha=0.28)
+            ax.plot(c.cycle, c.soh, color=DATASET_COLOR[ds], lw=0.3, alpha=0.28, ls="--")
         ends.append(c.soh.min())
     c = cells[rep]
     ax.plot(c.cycle, c.soh, color="white", lw=2.0)
-    ax.plot(c.cycle, c.soh, color=DATASET_COLOR[ds], lw=1.1, label=f"{ds} ({len(cells)} cells)")
-    ax.set_ylim(0.5, 1.03)
+    ax.plot(c.cycle, c.soh, color=DATASET_COLOR[ds], lw=1.1, ls="--", label=f"{ds} ({len(cells)} cells)")
+    ax.set_ylim(0.65, 1.04)
     ax.set_xlabel("Cycle")
     ax.set_ylabel("SOH")
     report[ds]["soh_min_range"] = (round(min(ends), 3), round(max(ends), 3))
@@ -282,8 +289,8 @@ def panel_seg(ax):
                                                1.76 * lane, facecolor="none", edgecolor=INK, lw=0.3,
                                                hatch="//////"))
         ax.axhline(y0, color=FAINT, lw=0.4)
-        ax.text(1.02, y0 + 0.5, f"N={n}\n$\\Delta$={step:.3f}\n{ov * 100:.0f}% overlap",
-                transform=ax.get_yaxis_transform(), va="center", ha="left", fontsize=5.8, linespacing=1.05,
+        ax.text(1.015, y0 + 0.5, f"N={n}\n$\\Delta$={step:.3f}\n{ov * 100:.0f}%",
+                transform=ax.get_yaxis_transform(), va="center", ha="left", fontsize=5.6, linespacing=1.05,
                 color=col, fontweight="bold" if w == W_REF else "normal")
     ax.set_xlim(0, 1)
     ax.set_ylim(0, len(ws))
@@ -293,11 +300,15 @@ def panel_seg(ax):
         t.set_color(W_COLOR[w]); t.set_fontweight("bold")
     ax.tick_params(axis="y", length=0)
     ax.set_ylabel(r"Segment width $w_\mathrm{seg}$")
-    ax.set_xlabel("SOC (hatched: overlap within a zone)")
+    ax.set_xlabel("SOC (hatched: overlap within a zone, % at right)")
 
 
 def panel_span(ax, curves, report):
-    """Voltage span inside a segment against its centre on each representative charge curve."""
+    """Voltage span inside a segment against its centre on each representative charge curve.
+
+    Only the reference width is drawn (one curve per dataset, 2026-11-09); the other widths have the same
+    shape and are kept in the report for the text.
+    """
     zone_bands(ax)
     centres = np.linspace(0.05, 0.95, 181)
     report["span_mid"] = {}
@@ -307,63 +318,60 @@ def panel_span(ax, curves, report):
             for c in centres:
                 m = (q >= c - w / 2) & (q <= c + w / 2)
                 sp.append((v[m].max() - v[m].min()) * 1000 if m.sum() > 2 else np.nan)
-            ax.plot(centres, sp, color=W_COLOR[w], lw=1.0 if w == W_REF else 0.7, ls=DS_LS[ds])
+            if w == W_REF:
+                ax.plot(centres, sp, color=DATASET_COLOR[ds], lw=1.0, label=ds)
             report["span_mid"][(ds, w)] = round(float(sp[90]), 1)
     ax.set_yscale("log")
     ax.set_ylim(2, 3000)
     ax.set_xlim(0, 1)
     ax.set_xlabel("Segment center (SOC)")
     ax.set_ylabel("Voltage span (mV)")
-    h = [plt.Line2D([], [], color=W_COLOR[w], lw=1.1, label=f"{w:.2f}") for w in WIDTHS]
-    h += [plt.Line2D([], [], color=SUBINK, lw=0.8, ls=DS_LS[d], label=d) for d in DATASETS]
-    ax.legend(handles=h, loc="lower center", ncol=3, frameon=False, fontsize=5.6, columnspacing=0.7,
-              handlelength=1.6, labelspacing=0.2, borderaxespad=0.1)
+    ax.legend(loc="lower center", ncol=3, frameon=False, fontsize=5.8, columnspacing=0.9,
+              handlelength=1.6, borderaxespad=0.1, title=f"$w_\\mathrm{{seg}}$ = {W_REF:.2f}",
+              title_fontsize=5.8)
 
 
 # ----------------------------------------------------------------- figure ----
 
 def build():
     fig = plt.figure(figsize=(174 / 25.4, 122 / 25.4))
-    gs = fig.add_gridspec(3, 1, hspace=0.62, left=0.075, right=0.905, top=0.945, bottom=0.075)
-    top = [gs[r].subgridspec(1, 3, wspace=0.62) for r in range(2)]
+    gs = fig.add_gridspec(3, 1, hspace=0.46, left=0.07, right=0.91, top=0.95, bottom=0.068)  # 2026-11-10: tighter gaps, same size
+    top = [gs[r].subgridspec(1, 3, wspace=0.54) for r in range(2)]
     axes = np.array([[fig.add_subplot(top[r][j]) for j in range(3)] for r in range(2)])
-    bot = gs[2].subgridspec(1, 3, wspace=0.9, width_ratios=[0.95, 1.15, 1.0])
-    ax_c, ax_d, ax_e = (fig.add_subplot(bot[j]) for j in range(3))
+    # 2026-11-09: segment placement (d) and voltage span (e) removed; SOH split into one panel per dataset
+    bot = gs[2].subgridspec(1, 3, wspace=0.54)  # same columns as rows (a)(b)
+    ax_c = [fig.add_subplot(bot[j]) for j in range(3)]
     report = {}
-    curves = {}
     for j, ds in enumerate(DATASETS):
         cells = load_cells(ds)
         ts = load_series(ds, CELL[ds][0])
         picks = stage_cycles(cells[CELL[ds][0]])
+        # 2026-11-16: rows (b) and (c) swapped to follow the citation order in the text:
+        # (b) SOH trajectories, (c) voltage against SOC
         panel_a(axes[0, j], ds, ts, cells, report)
-        panel_b(axes[1, j], ds, ts, picks)
-        panel_d(ax_c, ds, cells, report)   # 2026-11-05: dQ/dV row dropped; SOH of all datasets in one panel
+        panel_d(axes[1, j], ds, cells, report)
+        panel_b(ax_c[j], ds, ts, picks)
         report[ds]["stages"] = picks
         axes[1, j].spines[["top", "right"]].set_visible(False)
-        chg, _ = split(one_cycle(ts, CELL[ds][1]))
-        q, v, _ = q_curve(chg, +1)
-        curves[ds] = (q / q[-1], v)
-    ax_c.legend(loc="lower left", frameon=False, fontsize=6.0, handlelength=1.4, labelspacing=0.25)
-    panel_seg(ax_d)
-    panel_span(ax_e, curves, report)
-    for a in (ax_c, ax_e):
-        a.spines[["top", "right"]].set_visible(False)
-    for r, lab in enumerate("ab"):
-        axes[r, 0].text(-0.36, 1.13, f"({lab})", transform=axes[r, 0].transAxes, fontsize=9.2,
-                        fontweight="bold", va="bottom")
-    for a, lab, x in ((ax_c, "c", -0.36), (ax_d, "d", -0.22), (ax_e, "e", -0.36)):
-        a.text(x, 1.06, f"({lab})", transform=a.transAxes, fontsize=9.2, fontweight="bold", va="bottom")
-    axes[1, 0].plot([], [], color=SUBINK, lw=0.8, label="Charge")
-    axes[1, 0].plot([], [], color=SUBINK, lw=0.8, ls="--", label="Discharge")
-    fig.legend(*axes[1, 0].get_legend_handles_labels(), loc="center", bbox_to_anchor=(0.952, 0.62),
+        ax_c[j].spines[["top", "right"]].set_visible(False)
+        axes[1, j].legend(loc="lower left", frameon=False, fontsize=6.0, handlelength=1.4)
+    for r, lab in enumerate("abc"):
+        row = axes[r] if r < 2 else ax_c
+        row[0].text(-0.33, 1.11, f"({lab})", transform=row[0].transAxes, fontsize=9.2,
+                    fontweight="bold", va="bottom")
+    h_cd = [Line2D([], [], color=SUBINK, lw=0.8, label="Charge"),
+            Line2D([], [], color=SUBINK, lw=0.8, ls="--", label="Discharge")]
+    # charge/discharge legend and SOH colorbar sit beside the voltage row, now the bottom row (c)
+    y_top = ax_c[-1].get_position().y1
+    fig.legend(handles=h_cd, loc="center", bbox_to_anchor=(0.952, y_top - 0.015),
                frameon=False, fontsize=6.3, handlelength=1.6)
-    cax = fig.add_axes([0.935, 0.39, 0.012, 0.18])
+    cax = fig.add_axes([0.935, y_top - 0.245, 0.012, 0.18])
     cb = fig.colorbar(ScalarMappable(norm=SOH_NORM, cmap=CMAP), cax=cax)
     cb.set_label("SOH of the drawn cycle", fontsize=6.9)
     cb.ax.tick_params(labelsize=6.3)
-    out = Path(__file__).resolve().parent / "fig1_datasets"
-    fig.savefig(out.with_suffix(".png"), dpi=300)
-    fig.savefig(out.with_suffix(".pdf"))
+    out = Path(__file__).resolve().parent / "fig2_datasets"
+    fig.savefig(out.with_suffix(".png"), dpi=300, bbox_inches="tight", pad_inches=0.02)
+    fig.savefig(out.with_suffix(".pdf"), bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
     return report
 

@@ -150,7 +150,7 @@ def _resolve_device(s: str) -> torch.device:
 
 def _apply_kernel_features(
     datasets: list, pkl_path: Path, spec, combined_redundancy: dict | None = None,
-    use_probe_kernel: bool = False, keep_all_scen_for: tuple = (),
+    use_probe_kernel: bool = False, keep_all_scen_for: tuple = (), scope: str = "own",
 ) -> tuple[dict[int, list[str]], list[int], dict[int, list[float]]]:
     """kernel.py 산출물을 로드해 각 dataset에 x_kernel(정규화된
     RBF 커널 융합값)을 새로 붙인다 — x_hi(raw HI)는 건드리지 않는다(v2: 대체가 아니라
@@ -188,7 +188,16 @@ def _apply_kernel_features(
     ds.x_kernel_all로도 남긴다. ds.x_kernel은 진짜 scen_idx로 고른 값이라 hard/soft 라우팅
     평가에서 오분류된 행에 정답 시나리오의 커널 HI가 들어가는 누수가 있었다 —
     scr_evaluator.py가 x_kernel_all에서 예측 시나리오의 행을 다시 골라 쓴다.
+
+    2026-11-30(scope="cross", K12~K14): 9/11 방식 재현. 결합 배제를 통과한 전 시나리오
+    커널(K개)을 모든 행에 계산해 한 줄로 붙이고, 시나리오마다 K개 전부를 게이트 후보로 둔다
+    (kernel_hi_counts = [K] * n_scenarios). 정규화는 9/11처럼 train 전체 행(전 시나리오
+    pooled) 예측값의 mean/std. 행마다 커널 값이 시나리오와 무관하게 같으므로 x_kernel_all은
+    같은 값을 시나리오 축으로 복제한 것이고, 라우팅 평가 코드는 그대로 쓴다.
+    datasets[0]은 train이어야 한다(호출 두 곳 모두 [train, val, test]).
     """
+    if scope not in ("own", "cross"):
+        raise RuntimeError(f"FIXED_KERNEL_SCOPE은 'own' | 'cross' (받은 값: {scope!r})")
     with open(pkl_path, "rb") as fh:
         artifact = pickle.load(fh)
 
@@ -217,6 +226,35 @@ def _apply_kernel_features(
         s: [float(f.get("cost", 1.0)) for f in feats_by_scen[s]]
         for s in range(spec.n_scenarios)
     }
+
+    if scope == "cross":
+        flat = [f for s in range(spec.n_scenarios) for f in feats_by_scen[s]]
+        k_tot = len(flat)
+        raw_preds = []
+        for ds in datasets:
+            x = (ds.x_hi * ds.nan_mask).numpy()
+            pr = np.zeros((x.shape[0], k_tot), dtype=np.float32)
+            for j, f in enumerate(flat):
+                pr[:, j] = f["model"].predict(x[:, f["members"]])
+            raw_preds.append(pr)
+        mu = raw_preds[0].mean(axis=0)
+        sd = raw_preds[0].std(axis=0)
+        sd[sd < 1e-8] = 1.0
+        for ds, pr in zip(datasets, raw_preds):
+            xk = torch.from_numpy(((pr - mu) / sd).astype(np.float32))
+            ds.x_kernel = xk
+            if use_probe_kernel:
+                ds.x_kernel_probe = xk.unsqueeze(1).expand(-1, spec.n_scenarios, -1)
+            if any(ds is k for k in keep_all_scen_for):
+                ds.x_kernel_all = xk.unsqueeze(1).expand(-1, spec.n_scenarios, -1)
+        names = [f["name"] for f in flat]
+        costs = [float(f.get("cost", 1.0)) for f in flat]
+        print(f"[p1v2] kernel-features-pkl 적용(scope=cross): {pkl_path} "
+              f"(전 시나리오 커널 {k_tot}개를 모든 행에 계산, 시나리오마다 {k_tot}개 전부 후보, "
+              f"train pooled mean/std 정규화)"
+              + (f" [combined-redundancy: {n_excluded}개 사전 제외]" if combined_redundancy else ""))
+        return ({s: list(names) for s in range(spec.n_scenarios)}, [k_tot] * spec.n_scenarios,
+                {s: list(costs) for s in range(spec.n_scenarios)})
 
     for ds in datasets:
         x = (ds.x_hi * ds.nan_mask).numpy()  # NaN 위치 0으로 (fit 시점과 동일 처리)
@@ -388,6 +426,23 @@ def _soh_bin_weights(target: torch.Tensor, edges: list[float], power: float) -> 
     return raw.tolist()
 
 
+def _set_hl_gauss_cfg(model_cfg: dict, target: torch.Tensor) -> None:
+    """2026-11-07: HL-Gauss 칸 설정을 cfg["model"]에 기록한다 — 범위는 train 타깃에서만 정하고
+    (val/test 미사용), config.yaml에 그대로 저장돼 test.py가 같은 칸으로 모델을 다시 만든다."""
+    lo_margin, hi_margin = P.FIXED_HL_RANGE_MARGIN
+    width = P.FIXED_HL_BIN_WIDTH
+    lo = float(target.min()) - lo_margin
+    n_bins = int(math.ceil((float(target.max()) + hi_margin - lo) / width))
+    model_cfg.update({
+        "reg_loss": "hl_gauss", "hl_min": round(lo, 6), "hl_max": round(lo + n_bins * width, 6),
+        "hl_n_bins": n_bins, "hl_sigma": width * P.FIXED_HL_SIGMA_RATIO,
+        "hl_loss_scale": float(P.ACTIVE_HL_LOSS_SCALE),
+    })
+    print(f"[p1v2] reg_loss=hl_gauss: 칸 {n_bins}개 [{model_cfg['hl_min']:.4f}, {model_cfg['hl_max']:.4f}] "
+          f"(train SOH {float(target.min()):.4f}~{float(target.max()):.4f}), sigma={model_cfg['hl_sigma']:.5f}, "
+          f"손실 배율 κ={model_cfg['hl_loss_scale']}")
+
+
 def t1_set_params_and_config() -> SimpleNamespace:
     """1) 파라미터 및 컨피그 세팅 — parameters.py에서 그대로 읽는 실행 파라미터를 전부
     모으고, cfg(P1_MODEL_CONFIG 사본)에 반영한 뒤 세그먼터 spec까지 만든다."""
@@ -412,11 +467,16 @@ def t1_set_params_and_config() -> SimpleNamespace:
     l0_warmup_epochs_override = P.FIXED_L0_WARMUP_EPOCHS_OVERRIDE
     l0_norm_constant = P.FIXED_L0_NORM_CONSTANT
     hi_cost_weighted_l0 = P.ACTIVE_HI_COST_WEIGHTED_L0
+    kernel_l0_scale = float(getattr(P, "FIXED_KERNEL_L0_SCALE", 1.0))
+    kernel_scope = getattr(P, "FIXED_KERNEL_SCOPE", "own")
     val_rmse_epsilon = P.FIXED_VAL_RMSE_EPSILON
     soh_bin_edges = getattr(P, "ACTIVE_SOH_BIN_WEIGHT_EDGES", None)
     if soh_bin_edges is not None:
         soh_bin_edges = sorted(float(e) for e in soh_bin_edges)
     soh_bin_power = getattr(P, "FIXED_SOH_BIN_WEIGHT_POWER", 1.0)
+    reg_loss = getattr(P, "ACTIVE_REG_LOSS", "mse")
+    if reg_loss not in ("mse", "hl_gauss"):
+        raise RuntimeError(f"ACTIVE_REG_LOSS은 'mse' | 'hl_gauss' (받은 값: {reg_loss!r})")
     ckpt_select_rule = getattr(P, "ACTIVE_CKPT_SELECT_RULE", "legacy")
     if ckpt_select_rule not in ("legacy", "tiebreak"):
         raise RuntimeError(f"ACTIVE_CKPT_SELECT_RULE은 'legacy' | 'tiebreak' (받은 값: {ckpt_select_rule!r})")
@@ -464,8 +524,9 @@ def t1_set_params_and_config() -> SimpleNamespace:
         max_epochs_override=max_epochs_override, patience=patience,
         batch_size_override=batch_size_override, lambda_l0_override=lambda_l0_override,
         l0_warmup_epochs_override=l0_warmup_epochs_override, l0_norm_constant=l0_norm_constant,
-        hi_cost_weighted_l0=hi_cost_weighted_l0, val_rmse_epsilon=val_rmse_epsilon,
-        soh_bin_edges=soh_bin_edges, soh_bin_power=soh_bin_power,
+        hi_cost_weighted_l0=hi_cost_weighted_l0, kernel_l0_scale=kernel_l0_scale, kernel_scope=kernel_scope,
+        val_rmse_epsilon=val_rmse_epsilon,
+        soh_bin_edges=soh_bin_edges, soh_bin_power=soh_bin_power, reg_loss=reg_loss,
         ckpt_select_rule=ckpt_select_rule, use_probe_kernel=use_probe_kernel, warmstart_branch_epoch=warmstart_branch_epoch,
     )
 
@@ -534,6 +595,7 @@ def t2_load_pkl_json(args: argparse.Namespace, params: SimpleNamespace) -> Simpl
         kernel_names_by_scen, kernel_hi_counts, kernel_costs_by_scen = _apply_kernel_features(
             [train_ds, val_ds, test_ds], Path(kernel_features_pkl), params.spec,
             combined_redundancy=combined_redundancy, use_probe_kernel=params.use_probe_kernel,
+            scope=params.kernel_scope,
         )
 
     return SimpleNamespace(
@@ -605,6 +667,8 @@ def t4_build_model_and_hparams(params: SimpleNamespace, data: SimpleNamespace, m
 
     lambda_scen = cfg.get("loss", {}).get("lambda_scen", 0.0)
     with_probe_mlp = lambda_scen > 0
+    if params.reg_loss == "hl_gauss":
+        _set_hl_gauss_cfg(cfg["model"], data.train_ds.target)
     # regression_model은 cfg["model"]에 저장된 값(v4는 항상 "mlp") 그대로 쓴다 — 다른
     # 아키텍처(transformer 등)는 sanity-check용으로만 쓰이던 오버라이드라 제거함.
     # (2026-09-27: with_raw_cnn/with_raw_flat 강제 오버라이드 삭제 — SCRModel이 이제
@@ -637,13 +701,19 @@ def t4_build_model_and_hparams(params: SimpleNamespace, data: SimpleNamespace, m
     loss_fn = SCRLoss(lambda_scen=lambda_scen, lambda_l0=loss_cfg["lambda_l0"],
                        l0_norm_constant=params.l0_norm_constant,
                        hi_cost_weighted=params.hi_cost_weighted_l0,
+                       kernel_l0_scale=params.kernel_l0_scale,
                        soh_bin_edges=params.soh_bin_edges,
-                       soh_bin_weights=soh_bin_weights).to(params.device)
+                       soh_bin_weights=soh_bin_weights,
+                       hl_edges=(model.hl_edges.cpu() if model.hl_gauss else None),
+                       hl_sigma=cfg["model"].get("hl_sigma"),
+                       hl_scale=cfg["model"].get("hl_loss_scale", 1.0)).to(params.device)
     if params.l0_norm_constant is not None:
         print(f"[p1v2] l0-norm-constant 적용: _l0_penalty를 n_scenarios 대신 "
               f"{params.l0_norm_constant}로 나눔")
     print(f"[p1v2] hi-cost-weighted-l0: {params.hi_cost_weighted_l0} "
           f"({'CATEGORY_COSTS 가중' if params.hi_cost_weighted_l0 else '균일 비용 1.0(기본)'})")
+    if params.kernel_l0_scale != 1.0:
+        print(f"[p1v2] kernel-l0-scale: {params.kernel_l0_scale} (회귀 커널 게이트 L0 페널티 배율)")
 
     if params.lambda_l0_override is not None:
         loss_cfg["lambda_l0"] = params.lambda_l0_override
@@ -734,8 +804,11 @@ def t5_define_output_paths(params: SimpleNamespace, data: SimpleNamespace, hyper
         "interaction_json": data.interaction_json,
         "l0_norm_constant": params.l0_norm_constant,
         "hi_cost_weighted_l0": params.hi_cost_weighted_l0,
+        "kernel_l0_scale": params.kernel_l0_scale,
+        "kernel_scope": params.kernel_scope,
         "warmstart_branch_epoch": params.warmstart_branch_epoch,
         "soh_bin_edges": params.soh_bin_edges, "soh_bin_power": params.soh_bin_power,
+        "reg_loss": params.reg_loss,
         "ckpt_select_rule": params.ckpt_select_rule,
         "status": "in_progress",  # 최종 write에서는 이 키가 아예 빠짐(=완료) -- get()으로만 읽는
             # 기존 소비자(test.py 등)에는 영향 없음
@@ -1004,8 +1077,11 @@ def t7_save_results(params: SimpleNamespace, data: SimpleNamespace, hyperparams:
         "interaction_json": data.interaction_json,
         "l0_norm_constant": params.l0_norm_constant,
         "hi_cost_weighted_l0": params.hi_cost_weighted_l0,
+        "kernel_l0_scale": params.kernel_l0_scale,
+        "kernel_scope": params.kernel_scope,
         "warmstart_branch_epoch": params.warmstart_branch_epoch,
         "soh_bin_edges": params.soh_bin_edges, "soh_bin_power": params.soh_bin_power,
+        "reg_loss": params.reg_loss,
         "ckpt_select_rule": params.ckpt_select_rule,
     }
     (output_dir / "p1v2_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

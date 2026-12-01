@@ -18,7 +18,7 @@ the two LFP datasets and the NCM dataset.
 Data: <run>/gates/{regression_HIs, classification_HIs, regression_kernel_HIs}.json,
       <run>/synergy_groups_*.json, <run>/*_combined_redundancy.json,
       <run>/hi_scenario_interaction_*.json
-Run:  python docs/figures/fig6_hi_fate.py
+Run:  python docs/figures/fig8_hi_fate.py
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from matplotlib.lines import Line2D
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RUNS_DIR = PROJECT_ROOT / "model_lib/results/p1v2_runs"
-OUT = Path(__file__).resolve().parent / "fig6_hi_fate"
+OUT = Path(__file__).resolve().parent / "fig8_hi_fate"
 
 RUNS = [("MIT", "1031_0117"), ("HUST", "1031_0431"), ("TJU", "1031_0938")]
 SCEN = ["chg_lo", "chg_mid", "chg_hi", "dis_hi", "dis_mid", "dis_lo"]
@@ -193,7 +193,7 @@ def build():
     ax_a.set_xlim(xl - 0.6, x - gap + 0.05)
     ax_a.set_ylim(nrow + 3.3, -2.0)
     ax_a.axis("off")
-    ax_a.set_title(f"(a) Fate of each raw HI ({nrow} of 63 selected at least once)", loc="left",
+    ax_a.set_title("(a)", loc="left",
                    fontweight="bold", x=-0.30, pad=4)
     # legend for (a)
     handles = [Patch(color=SPEC_COLOR, label="Scenario-specific (stage 1)"),
@@ -245,7 +245,7 @@ def build():
     ax_b.spines[["top", "right"]].set_visible(False)
     ax_b.legend(ncol=5, loc="upper left", bbox_to_anchor=(0.0, 1.0), frameon=False, handlelength=0.9,
                 columnspacing=0.6, handletextpad=0.3, fontsize=6.4)
-    ax_b.set_title(r"(b) Size of $\mathrm{HI}_\mathrm{sel}^{(s)}$ by category", loc="left",
+    ax_b.set_title("(b)", loc="left",
                    fontweight="bold", pad=10)
 
     # ---------------------------------------------------------------- (c) Jaccard
@@ -269,11 +269,11 @@ def build():
     cb2.ax.tick_params(labelsize=6.4, length=1.5)
     cb2.set_label("Jaccard similarity", fontsize=6.7)
     cb2.outline.set_linewidth(0.4)
-    ax_c.set_title("(c) Overlap of the raw subsets", loc="left", fontweight="bold", pad=16,
+    ax_c.set_title("(c)", loc="left", fontweight="bold", pad=16,
                    x=-0.30)
 
-    fig.savefig(OUT.with_suffix(".png"), dpi=300)
-    fig.savefig(OUT.with_suffix(".pdf"))
+    fig.savefig(OUT.with_suffix(".png"), dpi=300, bbox_inches="tight", pad_inches=0.02)
+    fig.savefig(OUT.with_suffix(".pdf"), bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
     return data, rows, cols, J
 

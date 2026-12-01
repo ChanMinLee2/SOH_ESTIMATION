@@ -55,14 +55,21 @@ class SCRLoss(nn.Module):
         lambda_l0: float = 0.01,
         l0_norm_constant: int | None = None,
         hi_cost_weighted: bool = False,
+        kernel_l0_scale: float = 1.0,
         soh_bin_edges: list[float] | None = None,
         soh_bin_weights: list[float] | None = None,
+        hl_edges: torch.Tensor | None = None,
+        hl_sigma: float | None = None,
+        hl_scale: float = 1.0,
     ):
         super().__init__()
         self.lambda_scen = lambda_scen  # > 0 → CE 활성 (Phase 1 with probe_mlp)
         self.lambda_l0 = lambda_l0
         self.l0_norm_constant = l0_norm_constant  # None(기본)이면 n_scenarios로 나눔(기존과 동일)
         self.hi_cost_weighted = hi_cost_weighted  # False(기본, 2026-09-19부터) → 균일 비용 1.0
+        # 2026-11-28: 회귀 커널 게이트 L0 배율. 1.0(기본) = 기존과 같음, 0.0 = 9/18 수정 전처럼
+        # 커널 게이트에 희소화 압력 없음(9/11 매트릭스 재현용). 분류기 커널 블록에는 안 걸린다.
+        self.kernel_l0_scale = float(kernel_l0_scale)
 
         costs = get_hi_cost_vector("dis_hi")
         self.register_buffer("cost_vec", torch.tensor(costs, dtype=torch.float32))
@@ -76,6 +83,17 @@ class SCRLoss(nn.Module):
             self.register_buffer("soh_bin_edges", torch.tensor(soh_bin_edges, dtype=torch.float32))
             self.register_buffer("soh_bin_weights", torch.tensor(soh_bin_weights, dtype=torch.float32))
 
+        # 2026-11-07: HL-Gauss 회귀 손실(Imani & White, ICML 2018; Farebrother et al., ICML 2024).
+        # 정답 y를 N(y, sigma^2)로 퍼뜨려 각 칸 [e_i, e_{i+1})에 들어가는 확률을 정답 분포로
+        # 쓰고 칸별 logit(outputs["cap_logits"])과의 교차 엔트로피를 hl_scale배 해서 MSE 대신
+        # 쓴다. hl_scale은 게이트가 받는 회귀 손실 대 L0/분류 CE 기울기 비를 MSE 때와 맞추는
+        # 배율. 반환 dict의 "mse"는 로그용 실제 MSE(기울기 없음)로 유지한다.
+        self.hl_gauss = hl_edges is not None
+        if self.hl_gauss:
+            self.register_buffer("hl_edges", hl_edges.float().clone())
+            self.hl_sigma = float(hl_sigma)
+            self.hl_scale = float(hl_scale)
+
     def forward(
         self,
         outputs: dict[str, torch.Tensor],
@@ -85,11 +103,15 @@ class SCRLoss(nn.Module):
         cap_pred = outputs["cap_pred"]
         target   = batch["target"]
 
+        w = None
         if self.soh_bin_weighted:
             w = self.soh_bin_weights[torch.bucketize(target, self.soh_bin_edges, right=True)]
-            mse = (w * (cap_pred - target) ** 2).mean()
+        if self.hl_gauss:
+            reg = self.hl_scale * self._hl_gauss_ce(outputs["cap_logits"], target, w)
+            mse = F.mse_loss(cap_pred.detach(), target)
         else:
-            mse = F.mse_loss(cap_pred, target)
+            mse = (w * (cap_pred - target) ** 2).mean() if w is not None else F.mse_loss(cap_pred, target)
+            reg = mse
         l0  = self._l0_penalty(model)
 
         # CE: probe_mlp 존재 + lambda_scen > 0 일 때만 활성 (Phase 1 dual-objective)
@@ -97,8 +119,16 @@ class SCRLoss(nn.Module):
         if self.lambda_scen > 0 and getattr(model, "probe_mlp", None) is not None:
             ce = F.cross_entropy(outputs["level_logits"], batch["level"])
 
-        total = mse + self.lambda_scen * ce + self.lambda_l0 * l0
+        total = reg + self.lambda_scen * ce + self.lambda_l0 * l0
         return {"total": total, "mse": mse, "ce": ce, "l0": l0}
+
+    def _hl_gauss_ce(self, logits: torch.Tensor, target: torch.Tensor, w: torch.Tensor | None) -> torch.Tensor:
+        """칸별 정답 확률 = N(target, sigma^2)의 CDF 차분을 칸 범위 안에서 다시 정규화한 값."""
+        z = (self.hl_edges.unsqueeze(0) - target.unsqueeze(1)) / (self.hl_sigma * 2 ** 0.5)
+        cdf = 0.5 * (1 + torch.erf(z))                                # (B, n_bins+1)
+        probs = (cdf[:, 1:] - cdf[:, :-1]) / (cdf[:, -1:] - cdf[:, :1]).clamp(min=1e-12)
+        ce = -(probs * F.log_softmax(logits, dim=1)).sum(dim=1)      # (B,)
+        return (w * ce).mean() if w is not None else ce.mean()
 
     def _raw_hi_penalty(
         self, model: nn.Module, eff_cost_vec: torch.Tensor, device: torch.device,
@@ -176,7 +206,7 @@ class SCRLoss(nn.Module):
                 kernel_penalty = kernel_penalty + p.sum()
         _n_scen = model.n_scenarios
         norm = self.l0_norm_constant if self.l0_norm_constant is not None else _n_scen
-        penalty = penalty + kernel_penalty / norm
+        penalty = penalty + self.kernel_l0_scale * kernel_penalty / norm
         return penalty
 
     def _probe_kernel_hi_penalty(self, model: nn.Module, device: torch.device) -> torch.Tensor:

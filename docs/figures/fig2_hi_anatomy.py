@@ -1,21 +1,36 @@
-"""Figure 2 -- anatomy of the four HI categories (2026-11-04).
+"""Figure 2 -- the flow from raw cycling data to the HIs of the four categories (fixed 2026-11-11, final
+layout; headers "Categorical HI", "Cycles and HI values", "Correlations").
 
-Replaces fig4_hi_scenario_deviation.py as Figure 2. Every number is computed from real segments with the
-HI functions of 4_hi_analysis/tools/hi_compute.py (the extraction code itself), and the life trajectories
-and the heat map come from the HI cache used to train the models.
-
-Rows (a)-(d), one per category. Each row = two construction panels on real segments of one cell at four
-aging stages (colored by SOH, viridis as in Fig. 1) + the life trajectory of four HIs of that category
-over the same cell and scenario (z-score within the cell, rolling median).
-  (a) stat   HUST 5-3, dis_mid segment SOC [0.325, 0.525]  (multistage discharge -> current changes)
-  (b) diff   MIT b1c2, chg_mid segment SOC [0.475, 0.675]
-  (c) LFP    MIT b1c2, chg_lo segment SOC [0.15, 0.35]; NCM TJU CY45-05_1-#24 same scenario for |G|
-  (d) morph  HUST 5-3, dis_lo segment SOC [0.15, 0.35], reference = first valid cycle of the cell
-(e) Cell-level mean |r(HI, SOH)| of all 63 raw HIs in the six scenarios of each dataset, grouped by
-    category, with the scenario spread d_bar of the dependence test (run JSONs 1031_0117 / 0431 / 0938)
-    and the specificity decision (d_bar >= 0.2 and CI > 0).
-
-Segment SOC uses q_ref = charge of the same step one cycle earlier (L = 1, no noise) as in Section 2.2.
+Every row is one category and reads from left to right:
+  column 1  one full cycle of the example cell (V-t) with a schematic of the generic approach of the
+            category drawn on the curve
+              stat  time windows, the histogram of V in every window and its mean
+              diff  equal-charge steps (Delta Q at constant current) and the Delta V they produce
+              lfp   plateau detection on the CC parts and the length of every plateau
+              morph distance between the aged cycle and the BOL cycle
+            the box marks the example segment that feeds column 3; a note gives what the category
+            usually extracts (APPROACH_TXT)
+  column 2  one t axis shared by the cycles and the HI:
+              left axis   t-V of every STEP_CURVE-th cycle of the cell (GREYS: dark and more opaque
+                          at the aged end, light and almost transparent at BOL); the background
+                          shades every other zone of the example cycle (zone_spans)
+              right axis  best HI of the category (picked on the example scenario) on six segments
+                          per cycle, segment k = 1 of each zone in both directions (SEGS6), every
+                          STEP_SIX-th cycle; each point sits at the middle time of its segment, so
+                          every segment draws a track that drifts with aging (moving median, dot =
+                          aged end); cached in _cache/fig2_six_cache.pkl
+  column 3  best and worst HI of the category standardized within the cell (z-score) vs SOH, linear
+            fit and Pearson r of each; |r| in a box drawn like its line, legend at the lower left
+Example: MIT b1c2, charge low zone, SOC [0.15, 0.35], q_ref = charge of the previous cycle (L = 1, no
+noise) as in Section 2.2. Full cycle shown = cycle 1914 (SOH 0.90). BOL reference of morph = cycle 2.
+Best and worst = highest and lowest cell-level mean |r(HI, SOH)| of the category in the example
+scenario over all MIT cells (HI cache of the training config). Values on 2026-11-10:
+  stat  v_mean_cw 0.94 / corr_qi 0.23        diff  dqdv_peak_v 0.95 / dvdq_flat_q 0.22
+  lfp   plateau_v_mean 0.90 / inflect_q_frac 0.21   morph vt_dtw 0.97 / vq_frec 0.90
+The HI values of columns 2 and 3 are recomputed on the clean segments of the cell and cached in
+_cache/fig2_flow_cache.pkl; delete the file to recompute.
+Candidates compared on 2026-11-10/11 (scratchpad f2_ideas.py, f2_merged23.py) and the former layouts
+(round3_bak/, round4_bak/) are not kept here. panel_e is kept for Supplementary Fig. S1.
 Run:  python docs/figures/fig2_hi_anatomy.py   (LFP_SOH_ESTIMATION env)
 """
 
@@ -29,10 +44,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-from matplotlib.colors import Normalize, LinearSegmentedColormap
+import matplotlib.patheffects as pe
+from matplotlib.colors import Normalize, LinearSegmentedColormap, to_rgb
 from matplotlib.cm import ScalarMappable
-from matplotlib.patches import Rectangle, FancyArrowPatch
-from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
+from matplotlib.patches import Rectangle, FancyBboxPatch, FancyArrowPatch, Polygon
+from matplotlib.lines import Line2D
+from matplotlib.gridspec import GridSpecFromSubplotSpec
+from scipy.signal import savgol_filter
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -40,27 +58,44 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(1, str(ROOT))
 sys.path.insert(2, str(ROOT / "4_hi_analysis" / "tools"))
 from data_directories import DATA_4_HI_ROOT  # noqa: E402
-from _style import INK, SUBINK, FAINT, SCEN_NAMES, TJU_COLOR, setup_rcparams  # noqa: E402
-import fig1_datasets as f1  # noqa: E402
+from _style import INK, SUBINK, SCEN_NAMES, TJU_COLOR, setup_rcparams  # noqa: E402
+import fig2_datasets as f1  # noqa: E402
 import hi_compute as H  # noqa: E402
 
 setup_rcparams(6.0)
 plt.rcParams.update({"axes.linewidth": 0.6, "xtick.major.width": 0.5, "ytick.major.width": 0.5,
-                     "xtick.major.size": 2.3, "ytick.major.size": 2.3, "xtick.labelsize": 6,
-                     "ytick.labelsize": 6, "axes.labelsize": 6.7, "legend.fontsize": 5.5})
+                     "xtick.major.size": 2.0, "ytick.major.size": 2.0, "xtick.labelsize": 5.6,
+                     "ytick.labelsize": 5.6, "axes.labelsize": 6.2, "legend.fontsize": 5.8})
 
 OUT = HERE / "fig2_hi_anatomy"
 MM = 1 / 25.4
 CAT = ["stat", "diff", "lfp", "morph"]
 CAT_COLOR = {"stat": "#3D6E8C", "diff": "#C48F2C", "lfp": "#B14A3C", "morph": "#6B4E8C"}
 CAT_NAME = {"stat": "Statistical", "diff": "Differential", "lfp": "LFP-specific", "morph": "Morphological"}
-SOH_NORM = Normalize(0.78, 1.0)
-CMAP = plt.get_cmap("viridis")
+SOH_NORM = Normalize(0.81, 1.0)
+# grey cycles of column 2: dark and alpha 0.5 at the aged end, light and alpha 0.04 at BOL
+# (the example cycle stays opaque)
+GREYS = LinearSegmentedColormap.from_list("soh_grey", [(*to_rgb("#3C3C3C"), 0.5), (*to_rgb("#DCDCDC"), 0.04)])
 CACHE = DATA_4_HI_ROOT.parent / "4_hi_analysis"
 CFG = "qfref_n1-35%_n2-20%_N-2_minpts5_lag-1_noise-3%_ou-200_calib-100_offA-5mA"
 RUNS = {"MIT": "1031_0117", "HUST": "1031_0431", "TJU": "1031_0938"}
 STAGES = {"MIT": ("b1c2", [100, 1462, 1914, 2158]), "HUST": ("5-3", [100, 825, 1549, 2002]),
           "TJU": ("CY45-05_1-#24", [50, 63, 201, 398])}
+EX = dict(ds="MIT", scen="chg_lo", d="chg", a=0.15, b=0.35, ref=2, cyc=1914)
+# protocol-dependent sketch positions of column 1 (MIT b1c2); other cells set them from their own cycle
+TANGENT_T, MORPH_T, CC_I_MIN = (0.45, 3.5, 9.0), (30.0, 36.0, 40.0), 3.0
+TAG = ""   # optional cell name in the legend
+REF_COLOR = "#8C8C8C"
+FLOW_CACHE = HERE / "_cache" / "fig2_flow_cache.pkl"
+STEP_HI, STEP_CURVE = 2, 12
+UNIT = {"stat_v_mean_cw": ("V", 1), "diff_dqdv_peak_v": ("V", 1), "lfp_plateau_v_mean": ("V", 1),
+        "morph_vt_dtw": ("mV", 1e3)}
+
+
+def unit_of(name):
+    """(unit, scale) of an HI for axis labels; morph distances are shown in mV."""
+    return UNIT.get(name, ("mV", 1e3) if name.startswith("morph_") else ("", 1))
+W_MM, H_MM = 174.0, 176.0
 
 _TS: dict = {}
 _SOH: dict = {}
@@ -81,7 +116,7 @@ def soh(ds, cyc):
     return float(_SOH[ds][cyc])
 
 
-def segment(ds, cyc, direction, a, b):
+def segment(ds, cyc, direction, a, b, absolute=False):
     """(t, V, |I|, SOC) of the points of one cycle whose SOC lies in [a, b]."""
     ts = series(ds)
     part = f1.split(f1.one_cycle(ts, cyc))[0 if direction == "chg" else 1]
@@ -97,7 +132,7 @@ def segment(ds, cyc, direction, a, b):
     q = np.cumsum(ii * dt) / 3600
     s = q / qref if direction == "chg" else 1 - q / qref
     m = (s >= a) & (s <= b)
-    return t[m] - t[m][0], v[m], ii[m], s[m]
+    return (t[m] if absolute else t[m] - t[m][0]), v[m], ii[m], s[m]
 
 
 def window(ds, cyc, direction, a, b):
@@ -145,392 +180,381 @@ def cell_level_abs_r(df, names):
     return r.abs().mean().values.reshape(len(names), len(SCEN_NAMES))
 
 
+def best_worst(absr):
+    """Highest and lowest |r| HI of every category in the example scenario."""
+    col = absr[EX["scen"]].dropna()
+    out = {}
+    for cat in CAT:
+        c = col[[n.startswith(cat) for n in col.index]].sort_values()
+        out[cat] = (c.index[-1], c.index[0])
+    return out
+
+
+def morph_curves(full):
+    t, v, i, _ = full
+    return H._seg_morph_curves(v, i, np.clip(np.diff(t, prepend=t[0]), 0, None))
+
+
+def hi_value(name, w, full, ref):
+    if not name.startswith("morph_"):
+        return float(H._HI[name](w))
+    key = name.split("_", 1)[1]
+    k = {"vt": 0, "vq": 1, "ve": 2}[key[:2]]
+    a, b = morph_curves(full)[k], ref[k]
+    if a is None or b is None:
+        return np.nan
+    return H._dtw_distance(b, a) if key.endswith("dtw") else H._frechet_distance(b, a)
+
+
+def flow_data(names):
+    """HI values on the example segment of every STEP_HI-th cycle and the V-t curves of every STEP_CURVE-th."""
+    if FLOW_CACHE.exists():
+        d = pd.read_pickle(FLOW_CACHE)
+        if set(names) <= set(d["hi"].columns):
+            return d
+    ds, dr, a, b = EX["ds"], EX["d"], EX["a"], EX["b"]
+    ts = series(ds)
+    ref = morph_curves(window(ds, EX["ref"], dr, a, b)[1])
+    rows, curves = [], []
+    for cyc in sorted(int(c) for c in ts.cycle.unique()):
+        if (cyc % STEP_HI and cyc != EX["cyc"]) or cyc not in _SOH[ds]:
+            continue
+        try:
+            w, full = window(ds, cyc, dr, a, b)
+        except (IndexError, ValueError):
+            continue
+        if len(w.v) < 6:
+            continue
+        rec = {"cycle": cyc, "soh": soh(ds, cyc)}
+        for n in names:
+            try:
+                rec[n] = hi_value(n, w, full, ref)
+            except Exception:
+                rec[n] = np.nan
+        rows.append(rec)
+        if cyc % STEP_CURVE == 0 or cyc in (EX["ref"], EX["cyc"]):
+            curves.append((cyc, rec["soh"], full[0], full[1]))
+    d = {"hi": pd.DataFrame(rows), "curves": curves}
+    FLOW_CACHE.parent.mkdir(exist_ok=True)
+    pd.to_pickle(d, FLOW_CACHE)
+    return d
+
+
+def full_cycle(ds, cyc):
+    """t (min from cycle start), V and I of one cycle, cut 0.8 min after the end of discharge."""
+    d = f1.one_cycle(series(ds), cyc)
+    t0 = d.time_s.values[0]
+    t = (d.time_s.values - t0) / 60
+    i, v = d.current_A.values, d.voltage_V.values.astype(float)
+    end = np.where(i < -0.5)[0][-1]
+    keep = t <= t[end] + 0.8
+    return t[keep], v[keep], i[keep], t0
+
+
 # --------------------------------------------------------------- helpers --
 
 def sty(ax, grid=True):
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    ax.tick_params(pad=1.2)
+    ax.tick_params(pad=1.0)
     if grid:
         ax.grid(color="#ECE9E1", lw=0.35, zorder=0)
 
 
-def ccol(ds, cyc):
-    return CMAP(SOH_NORM(soh(ds, cyc)))
+def light(c, f=0.5):
+    return tuple(1 - (1 - x) * f for x in to_rgb(c))
 
 
-def tag(ax, text, color, x=0.02, y=0.97, ha="left", va="top", size=5.5):
-    ax.text(x, y, text, transform=ax.transAxes, ha=ha, va=va, fontsize=size, color=color,
-            bbox=dict(boxstyle="round,pad=0.18", fc="white", ec=color, lw=0.35, alpha=0.92), zorder=20)
+def ax_mm(fig, x, y, w, h):
+    return fig.add_axes([x / W_MM, 1 - (y + h) / H_MM, w / W_MM, h / H_MM])
 
 
-def formula(ax, text, color, x=0.98, y=0.04, ha="right", va="bottom", size=5.3):
-    ax.text(x, y, text, transform=ax.transAxes, ha=ha, va=va, fontsize=size, color=INK,
-            bbox=dict(boxstyle="square,pad=0.22", fc="#FBFAF6", ec=color, lw=0.4), zorder=20)
+def short(n):
+    return n.split("_", 1)[1]
 
 
-def dim(ax, x0, x1, y, text, color, dy=0.0, size=5.1, above=True):
-    ax.annotate("", xy=(x0, y), xytext=(x1, y),
-                arrowprops=dict(arrowstyle="<->", lw=0.45, color=color, shrinkA=0, shrinkB=0), zorder=15)
-    ax.text(0.5 * (x0 + x1), y + dy, text, ha="center", va="bottom" if above else "top",
-            fontsize=size, color=color, zorder=15)
+def runs(mask, min_len):
+    """(start, stop) index pairs of the True runs of a mask that are at least min_len long."""
+    m = np.r_[False, mask, False].astype(int)
+    e = np.flatnonzero(np.diff(m))
+    return [(a, b) for a, b in zip(e[::2], e[1::2]) if b - a >= min_len]
 
 
-def life(ax, df, ds, scen, names, labels, cat):
-    """z-scored life trajectory of four HIs of one cell / scenario against SOH."""
-    cell = STAGES[ds][0]
-    d = df[(df.dataset == ds) & (df.cell_id.astype(str) == cell)].sort_values("cycle")
-    base = plt.matplotlib.colors.to_rgb(CAT_COLOR[cat])
-    shades = [tuple(1 - (1 - c) * f for c in base) for f in (1.0, 0.78, 0.58, 0.40)]
-    lstyle = ["-", "--", "-.", ":"]
-    rng = []
-    for k, (n, lab) in enumerate(zip(names, labels)):
-        x = d["soh"].values
-        y = d[f"{n}_{scen}"].astype(float).values
-        ok = np.isfinite(y) & np.isfinite(x)
-        x, y = x[ok], y[ok]
-        z = (y - np.mean(y)) / (np.std(y) + 1e-12)
-        r = np.corrcoef(x, z)[0, 1]
-        ax.scatter(x, z, s=0.25, color=shades[k], alpha=0.18, lw=0, rasterized=True, zorder=2)
-        zs = pd.Series(z).rolling(61, center=True, min_periods=15).median().values
-        rng += [np.nanmin(zs), np.nanmax(zs)]
-        ax.plot(x, zs, color=shades[k] if k else base, lw=0.9 if k == 0 else 0.75, ls=lstyle[k], zorder=4,
-                label=f"{lab} {r:+.2f}")
-    ax.set_xlim(1.01, d["soh"].min() - 0.005)
-    lo, hi = min(rng), max(rng)
-    pad = 0.25 * (hi - lo)
-    ax.set_ylim(lo - pad, hi + 1.05 * (hi - lo))
-    ax.set_xlabel("SOH")
-    ax.set_ylabel("HI z-score")
-    ax.legend(loc="upper left", frameon=False, handlelength=1.6, borderaxespad=0.1, labelspacing=0.15,
-              handletextpad=0.4)
-    for cyc in STAGES[ds][1]:
-        ax.axvline(soh(ds, cyc), color=ccol(ds, cyc), lw=0.5, ls=(0, (1, 1.2)), zorder=1)
+WHITE_EDGE = [pe.withStroke(linewidth=1.8, foreground="white")]
+# column 1 note: what each category reads from the segment and what it extracts (hi_compute.py)
+APPROACH_TXT = {"stat": "V level, spread, shape, entropy\nand V–I, Q–I, V–t correlation",
+                "diff": "dQ/dV peak, valley, width, area\nand dV/dQ moments, extrema",
+                "lfp": "plateau voltage, length, onset,\nslope and V–Q inflection",
+                "morph": "DTW and Fréchet distance to BOL\non V–t, V–Q and V–E curves"}
+
+
+# --------------------------------------------- column 1: category approach --
+
+def approach(ax, cat, cyc_data, bol_data, seg):
+    """Full-cycle V-t with the generic approach of the category drawn on it."""
+    col = CAT_COLOR[cat]
+    t, v, i, _ = cyc_data
+    act = np.abs(i) > 0.05
+    if cat == "stat":
+        t_end = t[act][-1]
+        edges = np.linspace(0, t_end, 7)
+        bins = np.arange(1.95, 3.71, 0.1)
+        for k in range(6):
+            if k % 2 == 0:
+                ax.axvspan(edges[k], edges[k + 1], color=col, alpha=0.07, lw=0, zorder=0)
+            m = (t >= edges[k]) & (t < edges[k + 1]) & act
+            cnt, be = np.histogram(v[m], bins=bins)
+            ln = 0.82 * (edges[1] - edges[0]) * cnt / cnt.max()
+            ax.barh(0.5 * (be[1:] + be[:-1]), ln, left=edges[k] + 0.2, height=0.085, color=col, alpha=0.45,
+                    lw=0, zorder=2)
+            mu = v[m].mean()
+            ax.plot([edges[k] + 0.2, edges[k + 1] - 0.2], [mu, mu], color=col, lw=1.3, zorder=5,
+                    solid_capstyle="butt", path_effects=WHITE_EDGE)
+        ax.text(edges[1] - 0.35, v[(t >= edges[0]) & (t < edges[1]) & act].mean() - 0.06, "μ", color=col,
+                fontsize=6.4, ha="right", va="top", fontweight="bold", zorder=6)
+    elif cat == "diff":
+        dis = np.flatnonzero(i < -0.5)
+        td0, td1 = t[dis[0]], t[dis[-1]]
+        tk = np.linspace(td0 + 0.3, td1, 7)
+        for k, (ta, tb) in enumerate(zip(tk[:-1], tk[1:])):
+            va, vb = np.interp(ta, t, v), np.interp(tb, t, v)
+            ax.add_patch(Polygon([(ta, va), (tb, va), (tb, vb)], closed=True, fc=light(col, 0.45), ec=col,
+                                 lw=0.6, zorder=3))
+        ta, tb = tk[-2], tk[-1]
+        va, vb = np.interp(ta, t, v), np.interp(tb, t, v)
+        ax.text(0.5 * (ta + tb), va + 0.05, "ΔQ", color=col, fontsize=5.6, ha="center", va="bottom",
+                fontweight="bold")
+        ax.text(tb + 0.4, 0.5 * (va + vb), "ΔV", color=col, fontsize=5.6, ha="left", va="center",
+                fontweight="bold")
+        for tc in TANGENT_T:
+            m = (np.abs(t - tc) < (0.12 if tc < 1 else 1.0)) & (i > CC_I_MIN)
+            sl, b0 = np.polyfit(t[m], v[m], 1)
+            hw = 0.35 if tc < 1 else 2.6
+            ax.plot([tc - hw, tc + hw], [b0 + sl * (tc - hw), b0 + sl * (tc + hw)], color=col, lw=1.0, zorder=5,
+                    solid_capstyle="round", path_effects=WHITE_EDGE)
+            ax.plot([tc], [b0 + sl * tc], marker="o", ms=2.2, color=col, mec="white", mew=0.4, zorder=6)
+    elif cat == "lfp":
+        # uniform 3 s grid, the logger has near-duplicate time stamps
+        tu, ku = np.unique(t, return_index=True)
+        tg = np.arange(tu[0], tu[-1], 0.05)
+        vg, ag = np.interp(tg, tu, v[ku]), np.abs(np.interp(tg, tu, i[ku]))
+        slope = np.abs(np.gradient(savgol_filter(vg, 41, 2), tg))
+        cc = (ag > 0.5) & (np.abs(ag - pd.Series(ag).rolling(15, center=True, min_periods=1).median().values) < 0.05)
+        flat = cc & (slope < 0.025)
+        for k0, k1 in runs(flat, 20):
+            if tg[k1 - 1] - tg[k0] < 3.0:
+                continue
+            ta, tb = tg[k0], tg[k1 - 1]
+            vm = vg[k0:k1].mean()
+            ax.axvspan(ta, tb, color=col, alpha=0.13, lw=0, zorder=0)
+            ax.plot([ta, tb], [vm, vm], color=col, lw=0.8, ls=(0, (2.5, 1.2)), zorder=4)
+            y = vm - 0.32
+            ax.annotate("", xy=(ta, y), xytext=(tb, y),
+                        arrowprops=dict(arrowstyle="<->", lw=0.8, color=col, shrinkA=0, shrinkB=0), zorder=6)
+            ax.text(0.5 * (ta + tb), y - 0.04, f"{tb - ta:.0f} min", color=col, fontsize=5.4, ha="center",
+                    va="top", fontweight="bold")
+    else:
+        tb_, vb_ = bol_data[0], bol_data[1]
+        grid = np.linspace(0, min(t[-1], tb_[-1]), 400)
+        va, vr = np.interp(grid, t, v), np.interp(grid, tb_, vb_)
+        ax.fill_between(grid, va, vr, color=col, alpha=0.22, lw=0, zorder=1)
+        ax.plot(tb_, vb_, color=REF_COLOR, lw=0.9, ls=(0, (2.5, 1.2)), zorder=3)
+        for tc in MORPH_T:
+            a_, r_ = np.interp(tc, t, v), np.interp(tc, tb_, vb_)
+            ax.annotate("", xy=(tc, a_), xytext=(tc, r_),
+                        arrowprops=dict(arrowstyle="<->", lw=0.8, color=col, shrinkA=0.5, shrinkB=0.5), zorder=6)
+    ax.plot(t, v, color=INK, lw=0.85, zorder=4)
+    ts0, ts1, vs0, vs1 = seg
+    ax.add_patch(Rectangle((ts0, vs0 - 0.07), ts1 - ts0, vs1 - vs0 + 0.14, fill=False, ec=INK, lw=0.8, zorder=7))
+    ax.text(0.45, 0.04, APPROACH_TXT[cat], transform=ax.transAxes, ha="center", va="bottom",
+            fontsize=6.0, color=col, fontstyle="italic", linespacing=1.15, zorder=8,
+            bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.85))
+    ax.set_xlim(-0.5, t[-1] + 0.3)
+    ax.set_ylim(1.9, 3.75)
+    ax.set_xlabel("t (min)", labelpad=1.0)
+    ax.set_ylabel("V (V)", labelpad=1.0)
     sty(ax)
 
 
-def soh_legend(ax, ds, loc="lower right", extra=None):
-    hs = [plt.Line2D([], [], color=ccol(ds, c), lw=1.0) for c in STAGES[ds][1]]
-    ls = [f"{soh(ds, c):.2f}" for c in STAGES[ds][1]]
-    if extra:
-        hs += extra[0]
-        ls += extra[1]
-    ax.legend(hs, ls, loc=loc, frameon=False, title="SOH", title_fontsize=4.6, handlelength=1.1,
-              borderaxespad=0.1, labelspacing=0.12, handletextpad=0.35)
+# ------------------------------------------- column 2: cycles and best HI --
+
+_FULL: dict = {}
+HI_BAND = (0.06, 0.62)   # vertical span of the morph HI data in the panel (axes fraction)
+SIX_CACHE = HERE / "_cache" / "fig2_six_cache.pkl"
+STEP_SIX = 6
+# segment k = 1 of every zone, SOC [0.15, 0.35], [0.475, 0.675], [0.80, 1.00], both directions
+_A = {"lo": 0.15, "mid": 0.475, "hi": 0.80}
+SEGS6 = [(f"{d}_{z}", _A[z], _A[z] + 0.20) for d in ("chg", "dis")
+         for z in (("lo", "mid", "hi") if d == "chg" else ("hi", "mid", "lo"))]
 
 
-# --------------------------------------------------------------- row (a) --
-
-def row_stat(axs, df):
-    ds, scen, (d, a, b) = "HUST", "dis_mid", ("dis", 0.325, 0.525)
-    cyc0, cycA = STAGES[ds][1][0], STAGES[ds][1][-1]
-    ax = axs[0]
-    axi = ax.twinx()
-    for cyc in STAGES[ds][1]:
-        w, (t, v, i, s) = window(ds, cyc, d, a, b)
-        c = ccol(ds, cyc)
-        ax.plot(t, v, color=c, lw=0.85, zorder=4)
-        axi.step(t, i, where="post", color=c, lw=0.55, ls=(0, (2.2, 1.2)), alpha=0.9, zorder=3)
-    w0, (t0, v0, i0, s0) = window(ds, cyc0, d, a, b)
-    vcw = H._HI["stat_v_mean_cw"](w0)
-    p10, p90 = np.percentile(v0, [10, 90])
-    ax.axhspan(p10, p90, color=CAT_COLOR["stat"], alpha=0.07, lw=0, zorder=1)
-    ax.axhline(vcw, color=CAT_COLOR["stat"], lw=0.5, ls="--", zorder=2)
-    ax.text(2, vcw, r"$\bar V_{cw}$", fontsize=5.4, color=CAT_COLOR["stat"], ha="left", va="bottom")
-    ax.text(2, p10 + 0.004, r"$V_{p10}$" + "\u2013" + r"$V_{p90}$ band", fontsize=4.9, color=CAT_COLOR["stat"],
-            ha="left", va="bottom")
-    ax.set_xlabel("Time in segment (s)")
-    ax.set_ylabel("Voltage (V)")
-    axi.text(1.04, 1.015, "|I| (A)", transform=axi.transAxes, color=SUBINK, fontsize=5.8, ha="right", va="bottom")
-    axi.tick_params(labelsize=5.8, pad=1, length=1.8)
-    axi.set_ylim(0, 9.5)
-    for sp in ("top",):
-        axi.spines[sp].set_visible(False)
-    ax.set_ylim(v0.min() - 0.12, v0.max() + 0.03)
-    sty(ax)
-    # marginal V histogram (stat_v_ent)
-    hx = ax.inset_axes([1.12, 0.0, 0.09, 1.0])
-    for cyc in (cyc0, cycA):
-        wv = window(ds, cyc, d, a, b)[1][1]
-        cnt, edges = np.histogram(wv, bins=20)
-        hx.barh(0.5 * (edges[1:] + edges[:-1]), cnt / cnt.sum(), height=np.diff(edges), color=ccol(ds, cyc),
-                alpha=0.55, lw=0)
-        hv = H._HI["stat_v_ent"](H.W(wv, np.ones_like(wv), np.arange(len(wv), dtype=float)))
-        hx.text(1.0, -0.02 if cyc == cyc0 else -0.11, f"H={hv:.2f}", transform=hx.transAxes, fontsize=4.8,
-                color=INK if cyc == cyc0 else ccol(ds, cyc), ha="right", va="top")
-    hx.set_ylim(ax.get_ylim())
-    hx.axis("off")
-    hx.text(0.6, 1.015, "V hist.", transform=hx.transAxes, fontsize=4.8, color=SUBINK, ha="center", va="bottom")
-    tag(ax, "HUST 5-3 · dis_mid · SOC 0.33–0.53", CAT_COLOR["stat"], x=0.03, y=0.04, va="bottom")
-
-    # V-I scatter with fits + I-q inset
-    ax = axs[1]
-    txt = []
-    for cyc in STAGES[ds][1]:
-        w, (t, v, i, s) = window(ds, cyc, d, a, b)
-        c = ccol(ds, cyc)
-        ax.scatter(i, v, s=3.0, color=c, lw=0.2, edgecolor="white", alpha=0.85, zorder=3)
-        k, b0 = np.polyfit(i, v, 1)
-        xx = np.linspace(i.min(), i.max(), 10)
-        ax.plot(xx, k * xx + b0, color=c, lw=0.6, zorder=4)
-        txt.append((c, H._HI["stat_corr_vi"](w), k))
-    for n, (c, r, k) in enumerate(txt):
-        ax.text(0.03, 0.04 + 0.075 * (3 - n), f"r(V,I)={r:+.3f}  dV/dI={k * 1e3:.0f} m\u03a9",
-                transform=ax.transAxes, fontsize=4.7, color=INK if n == 0 else c, ha="left", va="bottom")
-    ax.set_xlabel("|I| (A)")
-    ax.set_ylabel("Voltage (V)", labelpad=0.5)
-    sty(ax)
-    ins = ax.inset_axes([0.62, 0.55, 0.36, 0.34])
-    for cyc in (cyc0, cycA):
-        w, (t, v, i, s) = window(ds, cyc, d, a, b)
-        ins.plot(w.q_rel, i, color=ccol(ds, cyc), lw=0.7)
-        sl = H._HI["stat_i_q_slope"](w)
-        A = np.column_stack([w.q_rel, np.ones(len(w.q_rel))])
-        cf = np.linalg.lstsq(A, i, rcond=None)[0]
-        ins.plot(w.q_rel, A @ cf, color=ccol(ds, cyc), lw=0.5, ls="--")
-        ins.text(w.q_rel[-1], A[-1] @ cf, f" {sl:.1f}", fontsize=4.6, color=ccol(ds, cyc), va="center")
-    ins.set_xlabel("q (Ah)", fontsize=5.1, labelpad=0.5)
-    ins.set_ylabel("|I| (A)", fontsize=5.1, labelpad=0.5)
-    ins.tick_params(labelsize=4.6, length=1.2, pad=0.6)
-    ins.set_title("stat_i_q_slope", fontsize=4.9, pad=1, color=CAT_COLOR["stat"])
-    ins.patch.set_alpha(0.9)
-    formula(ax, r"$r(V,I)=\frac{\mathrm{cov}(V,|I|)}{\sigma_V\sigma_I}$", CAT_COLOR["stat"], y=0.36, x=0.03,
-            ha="left")
-    life(axs[2], df, ds, scen, ["stat_corr_vi", "stat_i_q_slope", "stat_v_ent", "stat_v_mean_cw"],
-         ["corr_vi", "i_q_slope", "v_ent", "v_mean_cw"], "stat")
+def full(cyc):
+    if cyc not in _FULL:
+        _FULL[cyc] = full_cycle(EX["ds"], cyc)
+    return _FULL[cyc]
 
 
-# --------------------------------------------------------------- row (b) --
-
-def row_diff(axs, df):
-    ds, scen, (d, a, b) = "MIT", "chg_mid", ("chg", 0.475, 0.675)
-    cyc0, cycA = STAGES[ds][1][0], STAGES[ds][1][-1]
+def six_seg_hi(names):
+    """Best HIs on the first-but-one segment of every zone (six per cycle) of every STEP_SIX-th cycle,
+    placed at the middle time of the segment within its cycle."""
+    if SIX_CACHE.exists():
+        d = pd.read_pickle(SIX_CACHE)
+        if all(n in d for n in names):
+            return d
+    ds = EX["ds"]
     ts = series(ds)
-    ax = axs[0]
-    for cyc in STAGES[ds][1]:
-        ch = f1.split(f1.one_cycle(ts, cyc))[0]
-        vv, dq = f1.dqdv(ch, 0.004)
-        ax.plot(vv, dq, color=ccol(ds, cyc), lw=0.7, zorder=3)
-    for cyc, yb in ((cyc0, 0.92), (cycA, 0.84)):
-        v = segment(ds, cyc, d, a, b)[1]
-        ax.axvspan(v.min(), v.max(), color=ccol(ds, cyc), alpha=0.16, lw=0, zorder=1)
-        ax.annotate("", xy=(v.min(), yb), xytext=(v.max(), yb), xycoords=("data", "axes fraction"),
-                    arrowprops=dict(arrowstyle="|-|", lw=0.45, color=ccol(ds, cyc), mutation_scale=1.6))
-    ax.text(0.5 * (v.min() + v.max()) + 0.012, 0.95, "segment\nwindow", transform=ax.get_xaxis_transform(),
-            fontsize=4.9, color=SUBINK, ha="left", va="top")
-    ax.set_xlim(3.38, 3.58)
-    ax.set_xlabel("Voltage (V)")
-    ax.set_ylabel("dQ/dV of full charge (Ah V$^{-1}$)")
-    sty(ax)
-    soh_legend(ax, ds, loc="upper left")
-    tag(ax, "MIT b1c2 · chg_mid · SOC 0.48–0.68", CAT_COLOR["diff"], x=0.98, y=0.04, ha="right",
-        va="bottom")
-
-    ax = axs[1]
-    peaks = {}
-    for cyc in STAGES[ds][1]:
-        w = window(ds, cyc, d, a, b)[0]
-        vm, dq = w.ica
-        c = ccol(ds, cyc)
-        ax.plot(vm, dq, color=c, lw=0.8, zorder=4, marker="o", ms=1.4, mew=0)
-        pk = int(np.argmax(dq))
-        peaks[cyc] = (vm[pk], dq[pk], vm, dq, pk)
-    vp, hp, vm, dq, pk = peaks[cyc0]
-    fw, asym = H._peak_fwhm_asym(dq, pk, vm)
-    half = hp / 2
-    li = next((j for j in range(pk, -1, -1) if dq[j] <= half), 0)            # same fallback as hi_compute
-    ri = next((j for j in range(pk, len(dq)) if dq[j] <= half), len(dq) - 1)
-    ax.hlines(half, vm[li], vm[ri], color=CAT_COLOR["diff"], lw=0.4, ls=":", zorder=5)
-    dim(ax, vm[li], vp, half * 0.82, "", CAT_COLOR["diff"], above=False)
-    dim(ax, vp, vm[ri], half * 0.82, "", CAT_COLOR["diff"], above=False)
-    ax.text(vp, half * 0.82 - 0.15, f"l = {1e3 * (vp - vm[li]):.0f} mV | r = {1e3 * (vm[ri] - vp):.0f} mV",
-            fontsize=4.9, color=CAT_COLOR["diff"], ha="center", va="top")
-    dim(ax, vm[li], vm[ri], half * 1.03, f"FWHM={1e3 * fw:.0f} mV", CAT_COLOR["diff"])
-    ax.plot([vp], [hp], marker="v", ms=3.0, color=ccol(ds, cyc0), mec=INK, mew=0.3, zorder=7)
-    ax.text(vp, hp * 1.035, r"$H_p$" + f"={hp:.2f}", fontsize=5.3, ha="center", va="bottom", color=INK)
-    vpa, hpa = peaks[cycA][:2]
-    ax.plot([vpa], [hpa], marker="v", ms=3.0, color=ccol(ds, cycA), mec=INK, mew=0.3, zorder=7)
-    ax.add_patch(FancyArrowPatch((vp, hp), (vpa, hpa), arrowstyle="-|>", mutation_scale=4.5, lw=0.55,
-                                 color=INK, connectionstyle="arc3,rad=-0.25", zorder=6))
-    ax.text(3.503, 1.75, f"ΔV$_p$={1e3 * (vpa - vp):+.0f} mV (LLI)\n"
-            f"ΔH$_p$={hpa - hp:+.2f} (LAM)", fontsize=4.9, ha="left", va="center", color=INK)
-    ax.set_ylim(0, hp * 1.22)
-    ax.set_xlim(3.462, 3.535)
-    ax.set_xlabel("Voltage (V)")
-    ax.set_ylabel("Segment dQ/dV (Ah V$^{-1}$)")
-    sty(ax)
-    formula(ax, f"asym = l / r = {asym:.2f}", CAT_COLOR["diff"], x=0.02, y=0.04, ha="left")
-    ins = ax.inset_axes([0.74, 0.60, 0.25, 0.32])
-    for k, cyc in enumerate((cyc0, cycA)):
-        w = window(ds, cyc, d, a, b)[0]
-        g = np.abs(H._vd(w)[3])
-        cnt, edges = np.histogram(g, bins=10)
-        ins.bar(np.arange(10) + (k - 0.5) * 0.4, cnt / cnt.sum(), width=0.4, color=ccol(ds, cyc), lw=0)
-        ins.text(0.97, 0.95 - 0.2 * k, f"H={H._HI['diff_dvdq_ent'](w):.2f}", transform=ins.transAxes,
-                 fontsize=4.5, color=ccol(ds, cyc), ha="right", va="top")
-    ins.set_xticks([0, 9])
-    ins.set_xticklabels(["min", "max"])
-    ins.tick_params(labelsize=4.4, length=1.0, pad=0.5)
-    ins.set_yticks([])
-    ins.set_title("|G| 10-bin hist.", fontsize=4.6, pad=1, color=CAT_COLOR["diff"])
-    life(axs[2], df, ds, scen, ["diff_dqdv_peak_h", "diff_dqdv_peak_w", "diff_dvdq_ent", "diff_dqdv_peak_v"],
-         ["dqdv_peak_h", "dqdv_peak_w", "dvdq_ent", "dqdv_peak_v"], "diff")
+    refs = {sc: morph_curves(window(ds, EX["ref"], sc[:3], a, b)[1]) for sc, a, b in SEGS6}
+    rows = []
+    for cyc in sorted(int(c) for c in ts.cycle.unique()):
+        if (cyc % STEP_SIX and cyc != EX["cyc"]) or cyc not in _SOH[ds]:
+            continue
+        t0 = f1.one_cycle(ts, cyc).time_s.values[0]
+        for sc, a, b in SEGS6:
+            try:
+                t, _, _, _ = segment(ds, cyc, sc[:3], a, b, absolute=True)
+                w, fl = window(ds, cyc, sc[:3], a, b)
+            except (IndexError, ValueError):
+                continue
+            if len(w.v) < 6:
+                continue
+            rec = {"cycle": cyc, "soh": soh(ds, cyc), "scen": sc, "t_mid": (0.5 * (t[0] + t[-1]) - t0) / 60}
+            for n in names:
+                try:
+                    rec[n] = hi_value(n, w, fl, refs[sc])
+                except Exception:
+                    rec[n] = np.nan
+            rows.append(rec)
+    d = pd.DataFrame(rows)
+    SIX_CACHE.parent.mkdir(exist_ok=True)
+    d.to_pickle(SIX_CACHE)
+    return d
 
 
-# --------------------------------------------------------------- row (c) --
-
-def row_lfp(axs, df):
-    ds, scen, (d, a, b) = "MIT", "chg_lo", ("chg", 0.15, 0.35)
-    cyc0, cycA = STAGES[ds][1][0], STAGES[ds][1][-1]
-    ax = axs[0]
-    w0 = window(ds, cyc0, d, a, b)[0]
-    qm, vs, g, qt = w0.vq
-    dq_b = qm[1] - qm[0]
-    flat = np.abs(g) < H.THETA_FLAT
-    for j in np.where(flat)[0]:
-        ax.axvspan(qm[j] - dq_b / 2, qm[j] + dq_b / 2, color=CAT_COLOR["lfp"], alpha=0.13, lw=0, zorder=1)
-    for cyc in STAGES[ds][1]:
-        w = window(ds, cyc, d, a, b)[0]
-        ax.plot(w.q_rel, w.v, color=ccol(ds, cyc), lw=0.35, alpha=0.5, zorder=2)
-        q2, v2 = w.vq[0], w.vq[1]
-        ax.plot(q2, v2, color=ccol(ds, cyc), lw=0.85, marker="o", ms=1.1, mew=0, zorder=4)
-    vlin = np.interp(qm, [qm[0], qm[-1]], [vs[0], vs[-1]])
-    ax.plot(qm, vlin, color=INK, lw=0.5, ls="--", zorder=5)
-    qmid = qt / 2
-    v_mid = np.interp(qmid, qm, vs)
-    v_lmid = np.interp(qmid, [qm[0], qm[-1]], [vs[0], vs[-1]])
-    ax.annotate("", xy=(qmid, v_mid), xytext=(qmid, v_lmid),
-                arrowprops=dict(arrowstyle="<->", lw=0.5, color=CAT_COLOR["lfp"], shrinkA=0, shrinkB=0), zorder=6)
-    ax.text(qmid + 0.003, v_lmid - 0.001, f"v_dev_mid\n{1e3 * (v_mid - v_lmid):+.1f} mV",
-            fontsize=4.9, color=CAT_COLOR["lfp"], va="top", ha="left")
-    ax.text(qm[-1] - 0.002, vlin[-1] - 0.011, r"chord $\tilde V^{lin}$", fontsize=4.9, ha="right", va="top",
-            color=INK)
-    ax.set_xlabel("q in segment (Ah)")
-    ax.set_ylabel("Voltage (V)")
-    sty(ax)
-    vals = {k: H._HI[k](w0) for k in ("lfp_plateau_frac", "lfp_nonlin_idx", "lfp_v_flatness")}
-    formula(ax, f"plateau_frac = {vals['lfp_plateau_frac']:.2f}\nnonlin_idx = {vals['lfp_nonlin_idx']:.3f}\n"
-            f"v_flatness = {vals['lfp_v_flatness']:.3f}", CAT_COLOR["lfp"], x=0.98, y=0.04)
-    tag(ax, "MIT b1c2 · chg_lo · SOC 0.15–0.35", CAT_COLOR["lfp"], x=0.02, y=0.97)
-    ax.text(qm[np.where(flat)[0][len(np.where(flat)[0]) // 2]], ax.get_ylim()[0] + 0.004,
-            "|G| < 0.25 V Ah$^{-1}$", fontsize=4.8, color=CAT_COLOR["lfp"], ha="center", va="bottom")
-
-    ax = axs[1]
-    pf = []
-    for cyc in STAGES[ds][1]:
-        w = window(ds, cyc, d, a, b)[0]
-        q2, _, g2, qt2 = w.vq
-        ax.plot(q2 / qt2, np.abs(g2), color=ccol(ds, cyc), lw=0.8, marker="o", ms=1.1, mew=0, zorder=4)
-        pf.append(H._HI['lfp_plateau_frac'](w))
-    for cyc in (STAGES["TJU"][1][0], STAGES["TJU"][1][-1]):
-        w = window("TJU", cyc, d, a, b)[0]
-        q2, _, g2, qt2 = w.vq
-        ax.plot(q2 / qt2, np.abs(g2), color=TJU_COLOR, lw=0.7, ls=(0, (2.5, 1.0)) if cyc != 50 else "-",
-                alpha=0.9, zorder=3)
-    ax.axhline(H.THETA_FLAT, color=CAT_COLOR["lfp"], lw=0.6, ls="--", zorder=5)
-    ax.axhspan(1e-3, H.THETA_FLAT, color=CAT_COLOR["lfp"], alpha=0.07, lw=0, zorder=0)
-    ax.text(0.03, H.THETA_FLAT * 0.82, r"$\theta_{flat}$ = 0.25 V Ah$^{-1}$" + "\nplateau bins below",
-            fontsize=5.1, color=CAT_COLOR["lfp"], transform=ax.get_yaxis_transform(), va="top")
-    ax.set_yscale("log")
-    ax.set_ylim(0.012, 30)
-    ax.set_xlim(0, 1)
-    ax.set_xlabel("q / Q$_s$")
-    ax.set_ylabel("|dV/dQ| = |G| (V Ah$^{-1}$)")
-    sty(ax)
-    hs = [plt.Line2D([], [], color=ccol(ds, c), lw=1.0) for c in STAGES[ds][1]]
-    hs.append(plt.Line2D([], [], color=TJU_COLOR, lw=0.8))
-    ls = [f"{soh(ds, c):.2f}  ({f:.2f})" for c, f in zip(STAGES[ds][1], pf)] + ["NCM TJU"]
-    ax.legend(hs, ls, loc="upper right", frameon=False, title="SOH  (plateau_frac)", title_fontsize=4.4,
-              handlelength=1.1, borderaxespad=0.1, labelspacing=0.12, handletextpad=0.35)
-    life(axs[2], df, ds, scen, ["lfp_plateau_frac", "lfp_nonlin_idx", "lfp_v_dev_mid", "lfp_plateau_q_onset"],
-         ["plateau_frac", "nonlin_idx", "v_dev_mid", "plateau_q_onset"], "lfp")
+ZONE_EDGES = (0.0, 0.325, 0.65, 1.0)   # zone starts lo, mid, hi and the end of the hi zone
 
 
-# --------------------------------------------------------------- row (d) --
-
-def dtw_path(a, b, band=H._DTW_BAND):
-    n = len(a)
-    dmat = np.abs(a[:, None] - b[None, :])
-    acc = np.full((n, n), np.inf)
-    acc[0, 0] = dmat[0, 0]
-    for j in range(1, min(band + 1, n)):
-        acc[0, j] = acc[0, j - 1] + dmat[0, j]
-    for i in range(1, n):
-        acc[i, 0] = acc[i - 1, 0] + dmat[i, 0]
-        for j in range(max(1, i - band), min(n, i + band + 1)):
-            acc[i, j] = dmat[i, j] + min(acc[i - 1, j], acc[i, j - 1], acc[i - 1, j - 1])
-    i, j, path = n - 1, n - 1, [(n - 1, n - 1)]
-    while i > 0 or j > 0:
-        cand = [(acc[i - 1, j - 1], i - 1, j - 1) if i and j else (np.inf, 0, 0),
-                (acc[i - 1, j], i - 1, j) if i else (np.inf, 0, 0),
-                (acc[i, j - 1], i, j - 1) if j else (np.inf, 0, 0)]
-        _, i, j = min(cand)
-        path.append((i, j))
-    return dmat, acc, path[::-1]
+def zone_spans():
+    """(t_start, t_end) in min of the six zones on the example cycle, in time order
+    chg lo, mid, hi, dis hi, mid, lo; SOC of the cycle as in segment()."""
+    t0 = full(EX["cyc"])[3]
+    out = []
+    for d in ("chg", "dis"):
+        t, _, _, s = segment(EX["ds"], EX["cyc"], d, -1.0, 2.0, absolute=True)
+        tm = (t - t0) / 60
+        # first time at which the SOC passes each edge (discharge runs from high to low SOC)
+        at = [tm[np.argmax(s >= e)] if d == "chg" else tm[np.argmax(s <= e)] for e in ZONE_EDGES]
+        if d == "chg":
+            at[0], at[-1] = tm[0], at[-1] if (s >= 1.0).any() else tm[-1]
+            out += list(zip(at[:-1], at[1:]))
+        else:
+            at[-1], at[0] = tm[0], at[0] if (s <= 0.0).any() else tm[-1]
+            out += list(zip(at[::-1][:-1], at[::-1][1:]))
+    return out
 
 
-def row_morph(axs, df):
-    ds, scen, (d, a, b) = "HUST", "dis_lo", ("dis", 0.15, 0.35)
-    ref_cyc, cycA = 2, STAGES[ds][1][-1]
-    tr, vr, ir, _ = segment(ds, ref_cyc, d, a, b)
-    ta, va, ia, _ = segment(ds, cycA, d, a, b)
-    dtr = np.clip(np.diff(tr, prepend=tr[0]), 0, None)
-    dta = np.clip(np.diff(ta, prepend=ta[0]), 0, None)
-    ref = H._seg_morph_curves(vr, ir, dtr)
-    agd = H._seg_morph_curves(va, ia, dta)
-    grid = np.linspace(0, 1, H._MORPH_GRID)
-    dmat, acc, path = dtw_path(ref[0], agd[0])
-    dtw = H._dtw_distance(ref[0], agd[0])
-    fre = H._frechet_distance(ref[0], agd[0])
-    kf = int(np.argmax(np.abs(ref[0] - agd[0])))
-
-    ax = axs[0]
-    off = 0.12
-    cr, ca = "#4D4D4D", ccol(ds, cycA)
-    for (i, j) in path[::2]:
-        ax.plot([grid[i], grid[j]], [ref[0][i] + off, agd[0][j]], color=CAT_COLOR["morph"], lw=0.3, alpha=0.55,
+def cycles_hi(fig, ax, cat, name, flow, seg, six):
+    """t-V cycles of the cell on the bottom/left axes; the best HI of six segments per cycle at the
+    segment middle time on the same t axis, with its own right axis."""
+    col = CAT_COLOR[cat]
+    for k, (ta, tb) in enumerate(zone_spans()):
+        if k % 2 == 0:   # every other zone shaded, only to tell neighbouring zones apart
+            ax.axvspan(ta, tb, color=col, alpha=0.07, lw=0, zorder=0)
+    for cyc, s, _, _ in sorted(flow["curves"], key=lambda c: -c[1]):
+        if cyc == EX["cyc"]:
+            continue
+        t, v = full(cyc)[:2]
+        gap = np.flatnonzero(np.diff(t) > 2.0) + 1   # logging gaps (e.g. cycle 12) are not joined
+        ax.plot(np.insert(t, gap, np.nan), np.insert(v, gap, np.nan), color=GREYS(SOH_NORM(s)), lw=0.35,
                 zorder=2)
-    ax.plot(grid, ref[0] + off, color=cr, lw=1.0, marker="o", ms=1.2, mew=0, zorder=4)
-    ax.plot(grid, agd[0], color=ca, lw=1.0, marker="o", ms=1.2, mew=0, zorder=4)
-    ax.plot(grid, ref[0], color=cr, lw=0.5, ls=":", zorder=3)
-    ax.annotate("", xy=(grid[kf], ref[0][kf]), xytext=(grid[kf], agd[0][kf]),
-                arrowprops=dict(arrowstyle="<->", lw=0.6, color="#B3261E", shrinkA=0, shrinkB=0), zorder=6)
-    ax.text(grid[kf] - 0.02, 0.5 * (ref[0][kf] + agd[0][kf]), f"Fr\u00e9chet\n{1e3 * fre:.0f} mV",
-            fontsize=4.9, color="#B3261E", va="center", ha="right",
-            bbox=dict(boxstyle="square,pad=0.1", fc="white", ec="none", alpha=0.8))
-    ax.text(0.02, ref[0][0] + off + 0.01, f"BOL reference (cycle {ref_cyc}, +{off:.2f} V offset)", fontsize=4.9,
-            color=cr, va="bottom")
-    ax.text(0.98, agd[0][-1] - 0.012, f"cycle {cycA}, SOH {soh(ds, cycA):.2f}", fontsize=4.9, color=ca,
-            ha="right", va="top")
-    ax.set_xlabel("Normalized time in segment")
-    ax.set_ylabel("Voltage (V)")
-    sty(ax)
-    tag(ax, "HUST 5-3 · dis_lo · SOC 0.15–0.35", CAT_COLOR["morph"], x=0.98, y=0.97, ha="right")
-    formula(ax, f"DTW = {1e3 * dtw:.1f} mV  (50-pt grid, band 5)", CAT_COLOR["morph"], x=0.02, y=0.04, ha="left")
+    t, v = full(EX["cyc"])[:2]
+    ax.plot(t, v, color=INK, lw=0.8, zorder=3)
+    ts0, ts1, vs0, vs1 = seg
+    ax.add_patch(Rectangle((ts0, vs0 - 0.07), ts1 - ts0, vs1 - vs0 + 0.14, fill=False, ec=INK, lw=0.8, zorder=7))
+    t_end = max(full(c[0])[0][-1] for c in flow["curves"])
+    ax.set_xlim(-0.5, 50.0 if t_end <= 51.0 else t_end + 0.3)
+    ax.set_ylim(1.95, 3.7)
+    ax.set_yticks([2.0, 2.5, 3.0, 3.5])
+    ax.set_xlabel("t (min)", labelpad=1.0)
+    ax.set_ylabel("V (V)", labelpad=1.0)
+    sty(ax, grid=False)
 
-    ax = axs[1]
-    cm = LinearSegmentedColormap.from_list("m", ["#E6DDF0", "#C2AEDA", CAT_COLOR["morph"], "#2B1D3B"])
-    band = np.abs(np.subtract.outer(np.arange(len(grid)), np.arange(len(grid)))) <= H._DTW_BAND
-    show = np.where(band, dmat * 1e3, np.nan)
-    ax.imshow(dmat * 1e3, origin="lower", cmap="Greys", alpha=0.18, extent=(0, 1, 0, 1), aspect="auto")
-    im = ax.imshow(show, origin="lower", cmap=cm, extent=(0, 1, 0, 1), aspect="auto", interpolation="nearest")
-    p = np.array(path)
-    ax.plot(grid[p[:, 1]], grid[p[:, 0]], color="#F2C14E", lw=0.9, zorder=5)
-    ax.plot(grid[p[:, 1]], grid[p[:, 0]], color=INK, lw=0.25, zorder=6)
-    ax.plot([grid[kf]], [grid[kf]], marker="s", ms=2.6, mfc="none", mec="#B3261E", mew=0.6, zorder=7)
-    ax.set_xlabel("Aged segment index (norm.)")
-    ax.set_ylabel("Reference index (norm.)")
-    ax.text(0.97, 0.05, "warping path", color="#7A5A12", fontsize=4.9, ha="right", transform=ax.transAxes)
-    ax.text(0.03, 0.93, "Sakoe–Chiba band", color=SUBINK, fontsize=4.9, transform=ax.transAxes)
-    cax = ax.inset_axes([1.03, 0.0, 0.05, 1.0])
-    cb = plt.colorbar(im, cax=cax)
-    cb.ax.tick_params(labelsize=4.6, length=1.2, pad=0.6)
-    cb.outline.set_linewidth(0.3)
-    cb.ax.set_title("|ΔV| (mV)", fontsize=5.1, pad=2)
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
-    life(axs[2], df, ds, scen, ["morph_vt_dtw", "morph_ve_dtw", "morph_vt_frec", "morph_vq_dtw"],
-         ["vt_dtw", "ve_dtw", "vt_frec", "vq_dtw"], "morph")
+    unit, k = unit_of(name)
+    d = six[np.isfinite(six[name].astype(float))].copy()
+    d["y"] = d[name].astype(float) * k
+    axh = fig.add_axes(ax.get_position(), frameon=False, sharex=ax)
+    axh.patch.set_visible(False)
+    lo, hi = np.percentile(d["y"], [0.5, 99.5])
+    f0, f1_ = HI_BAND if cat == "morph" else (0.04, 0.96)
+    span = (hi - lo) / (f1_ - f0)
+    axh.set_ylim(lo - f0 * span, lo - f0 * span + span)
+    axh.yaxis.tick_right()
+    axh.yaxis.set_label_position("right")
+    axh.yaxis.set_major_locator(plt.MaxNLocator(5))
+    axh.tick_params(axis="y", colors=col, pad=1.0, labelsize=5.2)
+    axh.tick_params(axis="x", bottom=False, labelbottom=False)
+    for s_ in ("left", "bottom", "top"):
+        axh.spines[s_].set_visible(False)
+    axh.spines["right"].set_visible(True)
+    axh.spines["right"].set_color(col)
+    axh.set_ylabel(f"{short(name)} ({unit})" if unit else short(name), color=col, labelpad=1.5)
+    for _, g in d.groupby("scen"):
+        g = g.sort_values("cycle")
+        x, yy = g.t_mid.values, g["y"].values
+        axh.scatter(x, yy, s=1.3, color=light(col, 0.55), lw=0, rasterized=True, zorder=5)
+        tx = pd.Series(x).rolling(9, center=True, min_periods=3).median().values
+        ty = pd.Series(yy).rolling(9, center=True, min_periods=3).median().values
+        axh.plot(tx, ty, color=col, lw=1.4, zorder=6, path_effects=WHITE_EDGE)
+        ok = np.isfinite(tx)
+        axh.plot([tx[ok][-1]], [ty[ok][-1]], marker="o", ms=2.2, color=col, mec="white", mew=0.3, zorder=7)
+        e = g[g.cycle == EX["cyc"]]
+        if len(e):
+            axh.plot(e.t_mid, e["y"], ls="", marker="o", ms=3.6, mfc="none", mec=INK, mew=0.9, zorder=8)
+
+
+# ------------------------------------------------- column 3: best vs worst --
+
+def contrast(ax, cat, names, flow):
+    col = CAT_COLOR[cat]
+    d = flow["hi"].sort_values("cycle")
+    hs, ls, fits = [], [], []
+    for k, n in enumerate(names):
+        x, y = d.soh.values[::2], d[n].values[::2].astype(float)
+        ok = np.isfinite(y)
+        x, y = x[ok], y[ok]
+        z = (y - y.mean()) / (y.std() + 1e-12)
+        r = float(np.corrcoef(x, z)[0, 1])
+        p = np.polyfit(x, z, 1)
+        xx = np.array([x.max(), x.min()])
+        lc = col if k == 0 else light(col, 0.6)
+        ln, = ax.plot(xx, np.polyval(p, xx), color=lc, lw=1.6 if k == 0 else 1.4, ls="-" if k == 0 else (0, (3, 1.2)),
+                      zorder=5, path_effects=WHITE_EDGE)
+        hs.append(ln)
+        ls.append(f"{short(n)}  r = {r:+.2f}" if np.isfinite(r) else f"{short(n)}  r = –")
+        fits.append((p, r, lc, "-" if k == 0 else "--"))
+    # |r| of each fit in a box drawn like its line: above-left of the upper line and below-right of the
+    # lower line at mid SOH, the sides that both rising lines leave free
+    xm = 0.5 * (1.0 + d.soh.min())
+    ym = [np.polyval(p, xm) for p, *_ in fits]
+    for k, (p, r, lc, lsty) in enumerate(fits):
+        up = ym[k] >= max(ym)
+        ax.annotate(f"|r| = {abs(r):.2f}" if np.isfinite(r) else "|r| = –", xy=(xm, ym[k]),
+                    xytext=(-1.5, 3.5) if up else (1.5, -3.5), textcoords="offset points",
+                    ha="right" if up else "left",
+                    va="bottom" if up else "top", fontsize=5.0, color=lc, zorder=9,
+                    bbox=dict(boxstyle="round,pad=0.22", fc="white", ec=lc, lw=0.7, ls=lsty))
+    ax.set_xlim(1.005, d.soh.min() - 0.005)
+    ax.xaxis.set_major_locator(plt.MultipleLocator(0.05))
+    ax.set_ylim(-2.7, 2.7)
+    ax.yaxis.set_major_locator(plt.MultipleLocator(1))
+    ax.axhline(0, color=SUBINK, lw=0.4, zorder=1)
+    ax.set_xlabel("SOH", labelpad=1.0)
+    ax.set_ylabel("z-score", labelpad=1.0)
+    lg = ax.legend(hs, ls, loc="lower left", fontsize=5.3, frameon=True, framealpha=0.85, edgecolor="none",
+                   handlelength=1.6, handletextpad=0.4, borderaxespad=0.2, borderpad=0.25, labelspacing=0.2)
+    lg.set_zorder(8)
+    for txt, c in zip(lg.get_texts(), (col, light(col, 0.6))):
+        txt.set_color(c)
+    sty(ax)
 
 
 # --------------------------------------------------------------- panel e --
@@ -599,78 +623,103 @@ def panel_e(fig, gs_e, names, rmat, dbar, sig):
     axb.legend(hs, ls, loc="lower right", frameon=False, fontsize=4.8, handlelength=0.9, borderaxespad=0.1,
                labelspacing=0.15, handletextpad=0.3)
 
-    pe = ax.get_position()
-    cax = fig.add_axes([pe.x0 + 0.02, 0.03, 0.15, 0.007])
+    pe_ = ax.get_position()
+    cax = fig.add_axes([pe_.x0 + 0.02, 0.03, 0.15, 0.007])
     cb = plt.colorbar(im, cax=cax, orientation="horizontal")
     cb.ax.tick_params(labelsize=4.6, length=1.2, pad=0.6)
     cb.outline.set_linewidth(0.3)
     cb.set_label("cell-level mean |r(HI, SOH)|", fontsize=5.1, labelpad=1)
-    fig.text(pe.x0 + 0.02, 0.05, "\u25cf best scenario of the HI in each dataset", fontsize=5.1,
+    fig.text(pe_.x0 + 0.02, 0.05, "● best scenario of the HI in each dataset", fontsize=5.1,
              color="#B08A1E", va="center")
     return ax, axc
 
 
 # ------------------------------------------------------------------ main --
 
+# layout in mm: row tab, column 1 (full cycle), column 2 (cycles + best HI), column 3 (best vs worst)
+X_TAB, X1, X2, X3 = 1.0, 14.0, 66.0, 141.0
+W1, W2, W3 = 42.0, 56.0, 31.0
+Y0, ROW, AXH = 13.0, 37.0, 28.0
+
+
 def main():
+    lfp_df = hi_cache(True)
     names = hi_names()
-    lfp_df, ncm_df = hi_cache(True), hi_cache(False)
-    rmat = np.hstack([cell_level_abs_r(lfp_df[lfp_df.dataset == "MIT"], names),
-                      cell_level_abs_r(lfp_df[lfp_df.dataset == "HUST"], names),
-                      cell_level_abs_r(ncm_df[ncm_df.dataset == "TJU"], names)])
-    inter = {ds: interaction(ds) for ds in RUNS}
-    dbar = np.array([[inter[ds][n]["cell_level_std_r_mean"] for ds in RUNS] for n in names])
-    sig = np.array([[bool(inter[ds][n]["significant"]) for ds in RUNS] for n in names])
+    mit = lfp_df[lfp_df.dataset == EX["ds"]]
+    absr = pd.DataFrame(cell_level_abs_r(mit, names), index=names, columns=SCEN_NAMES)
+    pick = best_worst(absr)
+    ds = EX["ds"]
+    series(ds)
+    flow = flow_data([n for cat in CAT for n in pick[cat]])
+    six = six_seg_hi([pick[cat][0] for cat in CAT])
+    cyc_data = full_cycle(ds, EX["cyc"])
+    bol_data = full_cycle(ds, EX["ref"])
+    st, sv, _, _ = segment(ds, EX["cyc"], EX["d"], EX["a"], EX["b"], absolute=True)
+    seg = ((st[0] - cyc_data[3]) / 60, (st[-1] - cyc_data[3]) / 60, sv.min(), sv.max())
 
-    fig = plt.figure(figsize=(174 * MM, 196 * MM))
-    outer = GridSpec(1, 2, figure=fig, width_ratios=[2.05, 1.0], wspace=0.17,
-                     left=0.055, right=0.99, top=0.945, bottom=0.09)
-    left = GridSpecFromSubplotSpec(4, 1, subplot_spec=outer[0, 0], hspace=0.52)
-    rows = []
-    for r in range(4):
-        g = GridSpecFromSubplotSpec(1, 3, subplot_spec=left[r, 0], width_ratios=[1.18, 1.0, 0.92], wspace=0.62)
-        rows.append([fig.add_subplot(g[0, k]) for k in range(3)])
-    row_stat(rows[0], lfp_df)
-    row_diff(rows[1], lfp_df)
-    row_lfp(rows[2], lfp_df)
-    row_morph(rows[3], lfp_df)
-    ax_e, axc = panel_e(fig, outer[0, 1], names, rmat, dbar, sig)
-
-    # category bands, row titles and panel letters
+    fig = plt.figure(figsize=(W_MM * MM, H_MM * MM))
     for r, cat in enumerate(CAT):
-        p0, p2 = rows[r][0].get_position(), rows[r][2].get_position()
-        y1 = p0.y1 + 0.019
-        fig.patches.append(Rectangle((p0.x0 - 0.045, y1 - 0.0005), p2.x1 - p0.x0 + 0.045, 0.0028,
-                                     transform=fig.transFigure, color=CAT_COLOR[cat], lw=0))
-        fig.text(p0.x0 - 0.045, y1 + 0.004, f"({'abcd'[r]})", fontsize=8.6, fontweight="bold", va="bottom")
-        fig.text(p0.x0 - 0.012, y1 + 0.0045, f"{CAT_NAME[cat]} HIs", fontsize=7.1, fontweight="bold",
-                 color=CAT_COLOR[cat], va="bottom")
-        sub = {"stat": "distribution and V–I response of the segment",
-               "diff": "peaks of dQ/dV and spread of dV/dQ",
-               "lfp": "plateau bins, chord deviation and curvature of V–Q",
-               "morph": "shape distance to the BOL segment of the same scenario"}[cat]
-        fig.text(p0.x0 + 0.115, y1 + 0.0045, sub, fontsize=5.8, color=SUBINK, va="bottom")
-        fig.text(p2.x0, y1 + 0.0045, "life trajectory", fontsize=5.8, color=SUBINK, va="bottom",
-                 style="italic")
-    pe = ax_e.get_position()
-    pc = axc.get_position()
-    fig.text(pe.x0 - 0.075, pe.y1 + 0.03, "(e)", fontsize=8.6, fontweight="bold", va="bottom")
-    fig.text(pe.x0 - 0.04, pe.y1 + 0.0305, "Scenario dependence of all 63 raw HIs", fontsize=7.1,
-             fontweight="bold", va="bottom")
-    # SOH colorbar for rows (a)-(d)
-    cax = fig.add_axes([0.06, 0.03, 0.22, 0.007])
-    cb = fig.colorbar(ScalarMappable(SOH_NORM, CMAP), cax=cax, orientation="horizontal")
-    cb.ax.tick_params(labelsize=5.3, length=1.2, pad=0.6)
+        y = Y0 + r * ROW
+        col = CAT_COLOR[cat]
+        top, hgt = y - 6.0, AXH + 13.2
+        fig.patches.append(FancyBboxPatch((7.0 / W_MM, 1 - (top + hgt) / H_MM), 166.0 / W_MM, hgt / H_MM,
+                                          boxstyle="round,pad=0,rounding_size=0.006", transform=fig.transFigure,
+                                          fc=light(col, 0.07), ec="none", zorder=-5))
+        fig.patches.append(Rectangle((X_TAB / W_MM, 1 - (top + hgt) / H_MM), 4.6 / W_MM, hgt / H_MM,
+                                     transform=fig.transFigure, color=col, lw=0))
+        fig.text((X_TAB + 2.3) / W_MM, 1 - (top + hgt / 2) / H_MM, f"({'abcd'[r]}) {CAT_NAME[cat]}",
+                 rotation=90, ha="center", va="center", fontsize=6.6, fontweight="bold", color="white")
+        approach(ax_mm(fig, X1, y, W1, AXH), cat, cyc_data, bol_data, seg)
+        best, worst = pick[cat]
+        cycles_hi(fig, ax_mm(fig, X2, y, W2, AXH), cat, best, flow, seg, six)
+        contrast(ax_mm(fig, X3, y, W3, AXH), cat, [best, worst], flow)
+
+    # column headers with flow arrows
+    hy = 1 - 3.2 / H_MM
+    heads = ((X1, X1 + W1, "Categorical HI"),
+             (X2, X2 + W2 + 8.0, "Cycles and HI values"),
+             (X3, X3 + W3, "Correlations"))
+    for k, (x0, x1, txt) in enumerate(heads):
+        fig.text(0.5 * (x0 + x1) / W_MM + 0.012, hy, txt, ha="center", va="center", fontsize=7.0,
+                 fontweight="bold", color=INK)
+        fig.text(x0 / W_MM, hy, str(k + 1), ha="left", va="center", fontsize=6.4, fontweight="bold",
+                 color="white", bbox=dict(boxstyle="circle,pad=0.18", fc=INK, ec="none"))
+        fig.lines.append(Line2D([x0 / W_MM, x1 / W_MM], [hy - 2.6 / H_MM] * 2, transform=fig.transFigure,
+                                color=INK, lw=0.5))
+        if k < 2:
+            fig.patches.append(FancyArrowPatch(((x1 + 1.0) / W_MM, hy - 2.6 / H_MM),
+                                               ((heads[k + 1][0] - 1.5) / W_MM, hy - 2.6 / H_MM),
+                                               transform=fig.transFigure, arrowstyle="-|>", mutation_scale=6,
+                                               lw=0.6, color=INK))
+
+    # one shared legend
+    ly = Y0 + 4 * ROW - 1.0
+    cax = ax_mm(fig, X1 + 10.0, ly + 1.4, 24.0, 1.6)
+    cb = fig.colorbar(ScalarMappable(SOH_NORM, GREYS), cax=cax, orientation="horizontal")
+    cb.ax.tick_params(labelsize=5.0, length=1.2, pad=0.6)
     cb.outline.set_linewidth(0.3)
-    cb.set_label("SOH of the segment cycle (a)–(d)", fontsize=5.8, labelpad=1)
-    fig.text(0.31, 0.034, "Dotted verticals in the trajectories mark the four plotted cycles.\n"
-             "z-scores within cell and scenario, rolling median of 61 cycles.", fontsize=5.3, color=SUBINK,
-             va="center", linespacing=1.3)
+    cb.set_ticks([0.85, 0.90, 0.95, 1.00])
+    fig.text((X1 + 9.0) / W_MM, 1 - (ly + 2.2) / H_MM, "cycle V–t\nby SOH", ha="right", va="center",
+             fontsize=5.4, linespacing=1.0)
+    hs = [Line2D([], [], color=INK, lw=0.9), Line2D([], [], color=REF_COLOR, lw=0.9, ls=(0, (2.5, 1.2))),
+          Rectangle((0, 0), 1, 1, fill=False, ec=INK, lw=0.8),
+          Line2D([], [], color=SUBINK, lw=1.4, marker="o", ms=2.0, mew=0, markevery=[-1]),
+          Line2D([], [], ls="", marker="o", ms=3.8, mfc="none", mec=INK, mew=0.9),
+          Line2D([], [], color=SUBINK, lw=1.6), Line2D([], [], color=light(SUBINK, 0.6), lw=1.4, ls=(0, (3, 1.2)))]
+    ls = [f"{TAG}cycle {EX['cyc']} (SOH {soh(ds, EX['cyc']):.2f})", f"cycle {EX['ref']} (BOL)",
+          f"example segment: {'charge' if EX['d'] == 'chg' else 'discharge'}, SOC {EX['a']:.2f}–{EX['b']:.2f}",
+          "best HI, 6 segments per cycle (dot = aged end)",
+          f"HI of cycle {EX['cyc']}", "best HI, linear fit", "worst HI, linear fit"]
+    fig.legend(hs, ls, loc="center left", bbox_to_anchor=((X1 + 38.0) / W_MM, 1 - (ly + 3.6) / H_MM),
+               ncol=3, frameon=False, handlelength=2.0, columnspacing=1.2, handletextpad=0.5, fontsize=5.8,
+               labelspacing=0.45)
 
     fig.savefig(OUT.with_suffix(".png"), dpi=300)
     fig.savefig(OUT.with_suffix(".pdf"))
     print("saved", OUT)
-    print("specific per dataset:", sig.sum(axis=0), "rmat max", np.nanmax(rmat))
+    for cat in CAT:
+        b, w = pick[cat]
+        print(f"  {cat}: best {b} {absr.loc[b, EX['scen']]:.2f} | worst {w} {absr.loc[w, EX['scen']]:.2f}")
 
 
 if __name__ == "__main__":

@@ -243,6 +243,15 @@ class SCRModel(nn.Module):
         self.soc_ref_to_regression = bool((model_cfg or {}).get("soc_ref_to_regression", False))
         self.cap_head = build_cap_head(model_cfg or {}, d_head=d_head, dropout=dropout,
                                         n_kernel_hi=self.n_kernel_hi)
+        # HL-Gauss(2026-11-07, model_cfg reg_loss="hl_gauss"): cap_head가 [hl_min, hl_max]를
+        # hl_n_bins칸으로 나눈 칸별 logit을 내고, cap_pred는 softmax 기댓값(칸 중심 가중평균).
+        # 칸 경계는 config.yaml 값에서 결정적으로 다시 만들어지므로 state_dict에 넣지 않는다.
+        self.hl_gauss = (model_cfg or {}).get("reg_loss", "mse") == "hl_gauss"
+        if self.hl_gauss:
+            edges = torch.linspace(float(model_cfg["hl_min"]), float(model_cfg["hl_max"]),
+                                   int(model_cfg["hl_n_bins"]) + 1)
+            self.register_buffer("hl_edges", edges, persistent=False)
+            self.register_buffer("hl_centers", (edges[:-1] + edges[1:]) / 2, persistent=False)
 
         self._build_probe_mlp(with_probe_mlp, d_probe, dropout)  # Phase 1 dual-objective CE head
 
@@ -647,7 +656,12 @@ class SCRModel(nn.Module):
                                                               # (B, 2*N_HI+2) 또는 (B, 2*N_HI+n_kernel_hi+2)
                                                               # drop_probe=True: 위에서 N_HI만큼 뺌
                                                               # soc_ref_to_regression=True: +1(q_ref)
-        cap_pred = self.cap_head(feat)                       # (B,)
+        cap_logits = None
+        if self.hl_gauss:
+            cap_logits = self.cap_head(feat)                 # (B, hl_n_bins)
+            cap_pred = torch.softmax(cap_logits, dim=1) @ self.hl_centers   # (B,) 기댓값
+        else:
+            cap_pred = self.cap_head(feat)                   # (B,)
 
         # CE head: [probe_x || direction [|| 커널 후보]] → class logits
         # (Phase 1 dual-objective only). 2026-10-07: probe_kernel_gates가 있으면
@@ -673,6 +687,8 @@ class SCRModel(nn.Module):
             "probe_z":      probe_z,
             "scen_z":       scen_z,
         }
+        if cap_logits is not None:
+            out["cap_logits"] = cap_logits
         if kernel_z is not None:
             out["kernel_z"] = kernel_z
         if probe_kernel_z is not None:

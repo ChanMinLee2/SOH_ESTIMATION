@@ -260,6 +260,7 @@ def _build_dataset_and_kernel(cfg: dict, summary: dict) -> SimpleNamespace:
             combined_redundancy=combined_redundancy,
             # 2026-11-05: hard/soft에서 예측 시나리오의 커널 HI를 쓰도록(False면 수정 전 동작)
             keep_all_scen_for=(test_ds,) if getattr(P, "FIXED_EVAL_ROUTED_KERNEL", True) else (),
+            scope=summary.get("kernel_scope", "own"),  # 2026-11-30: 학습 때 적용 범위 그대로
         )
         print(f"[test_p1] hard/soft 커널 HI 블록: "
               f"{'예측 시나리오로 재선택' if hasattr(test_ds, 'x_kernel_all') else '정답 시나리오 그대로(수정 전 동작)'}")

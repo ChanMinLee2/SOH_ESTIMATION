@@ -24,6 +24,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
 from matplotlib.gridspec import GridSpecFromSubplotSpec
 from matplotlib.lines import Line2D
+from matplotlib.ticker import MultipleLocator
 
 from _style import INK, SUBINK, FAINT, GRID, setup_rcparams, strip_top_right
 
@@ -82,7 +83,7 @@ def _parity(ax, df, name, lim, norm):
     return hb
 
 
-def _trajectory(fig, spec, df, name, cell):
+def _trajectory(fig, spec, df, name, cell, ylim, elim):
     gs = GridSpecFromSubplotSpec(2, 1, subplot_spec=spec, height_ratios=[3.2, 1], hspace=0.08)
     ax = fig.add_subplot(gs[0])
     ax_r = fig.add_subplot(gs[1], sharex=ax)
@@ -102,9 +103,10 @@ def _trajectory(fig, spec, df, name, cell):
                 ha="left", va="bottom", fontsize=7.6, color=INK)
     ax.set_title(f"{name} ({CHEM[name]})", fontsize=9)
     ax_r.axhline(0, color=INK, lw=0.6)
-    lim = np.nanpercentile(np.abs(c.p - c.t), 99.5)
-    lim = max(2.0, np.ceil(lim))
-    ax_r.set_ylim(-lim, lim)
+    ax.set_ylim(ylim)
+    ax.yaxis.set_major_locator(MultipleLocator(10))
+    ax_r.set_ylim(-elim, elim)
+    ax_r.yaxis.set_major_locator(MultipleLocator(5))
     ax_r.set_xlabel("Cycle")
     plt.setp(ax.get_xticklabels(), visible=False)
     for a in (ax, ax_r):
@@ -122,17 +124,23 @@ def build_figure():
         np.histogram2d(d.t, d.p, bins=55)[0].max() for d in data.values()))
     hb = None
     parity_axes = []
+    # one range and one tick spacing for the three datasets in each row
+    lo = min(np.floor(min(d.t.min(), d.p.min()) / 5) * 5 for d in data.values())
     for j, (name, df) in enumerate(data.items()):
-        lo = np.floor(min(df.t.min(), df.p.min()) / 5) * 5
-        hi = 105.0
         ax = fig.add_subplot(outer[0, j])
-        hb = _parity(ax, df, name, (lo, hi), norm)
+        hb = _parity(ax, df, name, (lo, 105.0), norm)
+        for a in (ax.xaxis, ax.yaxis):
+            a.set_major_locator(MultipleLocator(10))
         parity_axes.append(ax)
+    cells = [d[d.cell_id == RUNS[k][1]] for k, d in data.items()]
+    ylim = (min(np.floor(min(c.t.min(), c.p.min()) / 5) * 5 for c in cells),
+            max(np.ceil(max(c.t.max(), c.p.max())) for c in cells) + 0.5)
+    elim = max(max(2.0, np.ceil(np.nanpercentile(np.abs(c.p - c.t), 99.5))) for c in cells)
     parity_axes[0].set_ylabel("Estimated SOH (%)")
 
     traj_axes = []
     for j, (name, df) in enumerate(data.items()):
-        ax, ax_r = _trajectory(fig, outer[1, j], df, name, RUNS[name][1])
+        ax, ax_r = _trajectory(fig, outer[1, j], df, name, RUNS[name][1], ylim, elim)
         traj_axes.append((ax, ax_r))
     traj_axes[0][0].set_ylabel("SOH (%)")
     traj_axes[0][1].set_ylabel("Error (pp)")
@@ -160,8 +168,8 @@ def build_figure():
 
 def main():
     fig = build_figure()
-    fig.savefig(OUT.with_suffix(".png"), dpi=300)
-    fig.savefig(OUT.with_suffix(".pdf"), dpi=300)
+    fig.savefig(OUT.with_suffix(".png"), dpi=300, bbox_inches="tight", pad_inches=0.02)
+    fig.savefig(OUT.with_suffix(".pdf"), dpi=300, bbox_inches="tight", pad_inches=0.02)
     print("saved", OUT.with_suffix(".png"), OUT.with_suffix(".pdf"))
     for name, (run, cell) in RUNS.items():
         df = _load(run)

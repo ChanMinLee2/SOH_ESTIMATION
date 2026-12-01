@@ -82,7 +82,7 @@ class QFracWideSegmenter(Segmenter):
     def __init__(
         self,
         n1: float = 0.4,       # 구간 크기 (q_frac 비율, [0.35, 0.45] 범위)
-        n2: float = 0.2,       # 세그먼트 길이 (q_frac 비율, 0 < n2 < n1)
+        n2: float = 0.2,       # 세그먼트 길이 (q_frac 비율, 0 < n2 <= n1)
         n_samples: int = 4,    # 구간당 세그먼트 수
         min_pts: int = 10,
         random_segment: bool = False,   # True: 구간 내 고정길이 랜덤 창 (설계 A)
@@ -114,9 +114,10 @@ class QFracWideSegmenter(Segmenter):
             raise ValueError(
                 f"q_frac_wide: n1은 [0.35, 0.45] 범위여야 합니다. 현재 n1={n1}"
             )
-        if not (0 < n2 < n1):
+        # 2026-11-13: n2 == n1 허용 — 유효 시작 범위가 한 점이 되어 존 전체가 세그먼트 1개(n_samples=1)
+        if not (0 < n2 <= n1):
             raise ValueError(
-                f"q_frac_wide: 0 < n2 < n1 필요. 현재 n1={n1}, n2={n2}"
+                f"q_frac_wide: 0 < n2 <= n1 필요. 현재 n1={n1}, n2={n2}"
             )
         if random_segment and seg_len_pts < min_pts:
             raise ValueError(

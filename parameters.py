@@ -33,16 +33,17 @@ FIXED_DATASET_GROUP = "lfp"             # Step 4 데이터셋 그룹: lfp|ncm|al
 FIXED_CANONICAL_DATASETS = ["MIT", "HUST"]  # Step 5~9에서 실제 로드할 데이터셋 목록
 
 # ── 커널/다중공선성 파이프라인 설정(Step 5~8 산출물, Step 9가 소비) ───────
-ACTIVE_KERNEL_FEATURES_PKL = None       # kernel.py 산출물 경로. None=자동탐색
+ACTIVE_KERNEL_FEATURES_PKL = ""         # kernel.py 산출물 경로. ""=커널 HI 안 씀(2026-12-01 기본, K 매트릭스
+                                         # 결론으로 커널 제거). None=자동탐색(None은 레거시 pkl로 폴백하니 끌 때는 "")
 ACTIVE_INTERACTION_JSON = None          # interaction.py 산출물 경로. None=자동탐색
-ACTIVE_COMBINED_REDUNDANCY_JSON = None  # 결합 다중공선성 배제 결과 경로. None=자동탐색
+ACTIVE_COMBINED_REDUNDANCY_JSON = ""    # 결합 다중공선성 배제 결과 경로. ""=배제 안 함(2026-12-01 기본). None=자동탐색
 ACTIVE_MAX_GROUP_SIZE = 4               # 시너지 그룹 최대 크기(HI 개수)
 ACTIVE_SYNERGY_REDUNDANCY_THRESHOLD = 0.9  # 다중공선성 판정 상관계수 임계값(0~1)
 
 # ── 학습(Step 8) ─────────────────────────────────────────────────────────
 ACTIVE_MAX_EPOCHS = None                # 최대 학습 에폭. None=yaml 기본값(500)
 ACTIVE_PATIENCE = None                  # 조기종료 patience(에폭 수). None=60
-ACTIVE_CKPT_SELECT_RULE = "legacy"      # 체크포인트 선택 규칙 — "legacy": val 개선(≥ε) 또는 sat이
+ACTIVE_CKPT_SELECT_RULE = "tiebreak"    # 체크포인트 선택 규칙 — "legacy": val 개선(≥ε) 또는 sat이
                                          # 조금이라도 낮으면 선택하고 best_val을 그 값으로 덮어씀(1029_0347 등
                                          # 기존 run) | "tiebreak": val 개선(≥ε)이면 선택, sat은 val이 ε 이내
                                          # 동률일 때만 tie-break, best_val은 최솟값만 유지(2026-11-05)
@@ -50,11 +51,20 @@ ACTIVE_SOH_BIN_WEIGHT_EDGES = None      # SOH 구간 가중 MSE의 구간 경계
                                          # (기존 MSE와 동일). 가중치는 train 타깃의 구간별 샘플 수에 반비례,
                                          # train 평균 가중치=1로 정규화(2026-11-06). val/ckpt 선택은 가중 없음
 FIXED_SOH_BIN_WEIGHT_POWER = 1.0        # 가중치 = (1/구간 샘플 수)^power. 1.0=완전 역빈도, 0.5=완화
+ACTIVE_REG_LOSS = "mse"                 # 회귀 손실 — "mse"(기존) | "hl_gauss"(2026-11-07, 칸별 분포 교차
+                                         # 엔트로피, 예측은 기댓값. transformer 헤드 전용)
+ACTIVE_HL_LOSS_SCALE = 0.03             # hl_gauss 손실 배율 κ — 게이트가 받는 회귀 대 L0/분류 기울기 비 조정용
+FIXED_HL_BIN_WIDTH = 0.005              # hl_gauss 칸 폭(SOH 단위)
+FIXED_HL_SIGMA_RATIO = 0.75             # hl_gauss 정답 분포 sigma = 칸 폭 × 이 값(원 논문 권장 0.75)
+FIXED_HL_RANGE_MARGIN = (0.05, 0.03)    # 칸 범위 = [train 최소 SOH − 앞값, train 최대 SOH + 뒷값]
 ACTIVE_BATCH_SIZE = None               # 배치 크기. None=yaml 기본값(2048)
 ACTIVE_HI_COST_WEIGHTED_L0 = False      # L0 페널티에 HI 카테고리별 비용 가중 적용 여부
+FIXED_KERNEL_L0_SCALE = 1.0             # 회귀 커널 게이트 L0 배율. 1.0=기본, 0.0=커널 압력 없음(9/11 재현용)
+FIXED_KERNEL_SCOPE = "own"              # 회귀 커널 적용 범위. "own"=자기 시나리오 커널만(기본),
+                                         # "cross"=전 시나리오 커널을 모든 행에 계산해 시나리오마다 전부 후보로(9/11 방식)
 ACTIVE_USE_PROBE_KERNEL = False         # 분류기(Stage A)에 커널 HI 후보 사용 여부.
                                          # True면 커널 HI 다중공선성도 함께 적용됨
-ACTIVE_WARMSTART_BRANCH_EPOCH = 100     # 웜스타트 분기 커리큘럼 — None=비활성(기본,
+ACTIVE_WARMSTART_BRANCH_EPOCH = None    # 웜스타트 분기 커리큘럼 — None=비활성(기본,
                                          # scen_gates=시나리오별 n개로 바로 학습). 정수
                                          # T를 주면 epoch<T 동안 scen_gates가 방향별
                                          # 공유 게이트 2개(충전 3개 시나리오가 1개,
@@ -74,7 +84,7 @@ ACTIVE_SOC_REF_TO_REGRESSION = False    # True면 cap_head(회귀) 입력에 q_r
                                          # 조용히 무의미한 상수를 넣고 도는 것 방지).
 
 # ── N_HI 토글(raw HI leakage 제외 범위) ──────────────────────────────────
-ACTIVE_N_HI = 64                        # raw HI 개수 — 63(leak 전부 제외) |
+ACTIVE_N_HI = 63                        # raw HI 개수 — 63(leak 전부 제외) |
                                          # 64(일부만 제외, 기본) | 66(전부 포함)
 N_HI_CHOICES = (63, 64, 66)
 N_HI_TO_ENV = {
@@ -85,7 +95,7 @@ N_HI_TO_ENV = {
 }
 
 # ── 태그/경로 ────────────────────────────────────────────────────────────
-ACTIVE_P1_TAG = "reghead_transformer_noscen"                # 산출물 파일명에 붙는 실행 태그
+ACTIVE_P1_TAG = "hi63_scen_trm_union_nowarm_tiebreak_l0-2e-4_n2-20"  # 산출물 파일명에 붙는 실행 태그
 ACTIVE_REP_CELLS = None                 # 대표 셀 목록. None=데이터셋별 5개 자동 선정
 
 # ── 축 설정(Step 4~9 공통, q_frac_ref) — 이 딕셔너리가 유일한 소스 ──────────
@@ -104,7 +114,7 @@ ACTIVE_AXIS_CONFIG: dict = {
     "offset_amp": 0.005,        # 센서 오프셋 노이즈 진폭
     # "tile_scope": "full",        # 세그먼트 타일링 범위: zone(존 3개 안에서만 배치, 기본) |
     #                              # full(전체 구간에 고르게 배치). assign(라벨)과 독립 축
-    "assign": "none",           # 시나리오 라벨링: position_bin(6시나리오, 기본) |
+    # "assign": "none",         # 시나리오 라벨링: position_bin(6시나리오, 기본 — 주석 처리 시) |
                                  # none(라벨 없음, 방향만 2개) | mid_nmid(4시나리오)
 }
 
@@ -287,12 +297,15 @@ P1_MODEL_CONFIG: dict = {
         "tr_n_heads": 4,                 # transformer 헤드 수(regression_model="transformer"류 전용)
         "tr_n_layers": 2,
         "tr_d_ff": 512,
-        "resnet_n_blocks": 4,            # resnet_tab 전용
+        "tr_hi_tokens": "block",         # transformer raw HI 토큰 — block(1개, 기존) | category(stat/diff/lfp/morph 4개)
+        "tr_readout": "mean",            # transformer 출력 읽기 — mean(토큰 평균, 기존) | cls(CLS 토큰)
+        "tr_attn_off": False,            # True면 토큰 간 attention 차단(각 토큰이 자기 자신만 봄, 어블레이션용)
+        "resnet_n_blocks": 4,           # resnet_tab 전용
         "resnet_d_hidden_factor": 2.0,
         "regression_model": "transformer",       # 회귀 헤드 종류: mlp|transformer|i_transformer|resnet_tab|ft_transformer
         "mlp_hidden_dims": [128, 64],
-        "drop_probe_from_regression": True,  # True면 cap_head 입력에서 probe_x 제외(mlp/resnet_tab/transformer/i_transformer 지원, ft_transformer만 미지원)
-        "probe_union_into_scen": False,  # True면 probe_x를 따로 붙이지 않고 회귀 raw HI 블록을 x·OR(z_probe, z_scen) 한 덩어리(N_HI칸)로 — drop_probe_from_regression=False와 함께 써야 함
+        "drop_probe_from_regression": False,  # True면 cap_head 입력에서 probe_x 제외(mlp/resnet_tab/transformer/i_transformer 지원, ft_transformer만 미지원)
+        "probe_union_into_scen": True,  # True면 probe_x를 따로 붙이지 않고 회귀 raw HI 블록을 x·OR(z_probe, z_scen) 한 덩어리(N_HI칸)로 — drop_probe_from_regression=False와 함께 써야 함
         "soc_ref_to_regression": ACTIVE_SOC_REF_TO_REGRESSION,  # True면 cap_head 입력에 q_ref 1칸 추가(mlp/resnet_tab만 지원)
     },
     "loss": {

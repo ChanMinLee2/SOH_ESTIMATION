@@ -14,10 +14,13 @@ One column per dataset model (MIT / HUST / TJU single runs, hard routing).
 (c) Early-life charge and discharge voltage curve of one test cell against SOC
     with the 12 segment windows at their real SOC positions; each zone bar is
     coloured by the RMSE of its scenario.
-(d) RMSE of each scenario in bands of the true SOH, with the share of test
-    segments in each band on top.
+(d) 2026-11-10: combining segments (replaces the scenario RMSE by SOH band). One segment per scenario
+    and recorded cycle of a test cell (the first of the two in a zone). Solid: mean estimate of k
+    segments from k different positions of the same cycle, RMSE over every combination of k of the six
+    scenarios. Dashed: mean estimate of one position over k consecutive recorded cycles, pooled over the
+    six positions. Different positions err differently, so their mean cancels more of the error.
 
-Run: python docs/figures/fig7_routing_reliability.py
+Run: python docs/figures/fig6_routing_reliability.py
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from matplotlib.colors import Normalize, LinearSegmentedColormap
 from matplotlib.cm import ScalarMappable
 from matplotlib.patches import Rectangle, FancyArrowPatch
 from matplotlib.lines import Line2D
+from itertools import combinations
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(1, str(Path(__file__).resolve().parents[2]))   # repo root for data_directories
@@ -99,7 +103,7 @@ def build_curve(part: pd.DataFrame, sign: int, i_thresh: float = 0.05, gap_facto
 def load_run(run: str):
     d = RUN_ROOT / run
     met = json.loads((d / "metrics" / "metrics.json").read_text(encoding="utf-8"))["test"]
-    cols = ["cell_id", "seg_name", "soh_true", "soh_pred"]
+    cols = ["cell_id", "cycle", "seg_name", "soh_true", "soh_pred"]
     hard = pd.read_csv(d / "predictions" / "test_predictions_hard.csv", usecols=cols)
     orc = pd.read_csv(d / "predictions" / "test_predictions.csv", usecols=cols)
     hard["err"] = (hard.soh_pred - hard.soh_true) * 100
@@ -294,40 +298,38 @@ def draw_soc(ax, ax_bar, name, rmse_hard, norm, worst):
     ax_bar.spines["bottom"].set_linewidth(0.6)
 
 
-def draw_bands(ax, name, df, norm):
-    mat = np.full((6, len(SOH_BANDS)), np.nan)
-    cnt = np.zeros_like(mat)
-    for i, s in enumerate(SCEN_ORDER):
-        d = df[df.seg_name == s]
-        for j, (lo, hi, _) in enumerate(SOH_BANDS):
-            e = d.loc[(d.soh_true > lo) & (d.soh_true <= hi), "err"].values
-            cnt[i, j] = len(e)
-            if len(e):
-                mat[i, j] = rmse(e)
-    ax.imshow(mat, cmap=CMAP_BAND, norm=norm, aspect="auto")
-    for i in range(6):
-        for j in range(len(SOH_BANDS)):
-            if np.isnan(mat[i, j]):
-                ax.text(j, i, "–", ha="center", va="center", fontsize=6, color=FAINT)
-                continue
-            ax.text(j, i, f"{mat[i, j]:.1f}", ha="center", va="center", fontsize=5.8,
-                    color="white" if norm(mat[i, j]) > 0.5 else INK)
-    for k in range(7):
-        ax.axhline(k - 0.5, color="white", lw=0.8)
-    for k in range(len(SOH_BANDS) + 1):
-        ax.axvline(k - 0.5, color="white", lw=0.8)
-    ax.axhline(2.5, color=INK, lw=0.8)
-    ax.set_yticks(range(6))
-    ax.set_yticklabels([SCEN_LABEL[s] for s in SCEN_ORDER], fontsize=6.2)
-    ax.set_xticks(range(len(SOH_BANDS)))
-    ax.set_xticklabels([b[2] for b in SOH_BANDS], fontsize=5.8, rotation=0)
-    ax.tick_params(length=0, pad=1.5)
-    for s in ax.spines.values():
-        s.set_visible(False)
-    share = [(df.soh_true > lo).mul(df.soh_true <= hi).mean() * 100 for lo, hi, _ in SOH_BANDS]
-    for j, p in enumerate(share):
-        ax.text(j, -0.78, f"{p:.0f}%", ha="center", va="bottom", fontsize=5.5, color=SUBINK)
-    return mat, cnt
+def combine_curves(df, kmax=6):
+    """RMSE of the mean estimate of k segments: k positions of one cycle against one position over k cycles."""
+    one = df.groupby(["cell_id", "cycle", "seg_name"]).err.first().unstack()[SCEN_ORDER].dropna()
+    E = one.values
+    diff = [rmse(np.concatenate([E[:, list(c)].mean(axis=1) for c in combinations(range(6), k)]))
+            for k in range(1, kmax + 1)]
+    same = []
+    for k in range(1, kmax + 1):
+        roll = one.groupby(level=0, group_keys=False).apply(lambda g: g.rolling(k).mean()).dropna()
+        same.append(rmse(roll.values.ravel()))
+    return np.array(diff), np.array(same)
+
+
+def draw_combine(ax, name, df):
+    diff, same = combine_curves(df)
+    k = np.arange(1, len(diff) + 1)
+    col = DATASET_COLOR[name]
+    ax.fill_between(k, diff, same, color=col, alpha=0.10, lw=0, zorder=1)
+    ax.plot(k, same, color=SUBINK, lw=1.0, ls=(0, (3, 1.5)), marker="s", ms=2.6, mew=0, zorder=3)
+    ax.plot(k, diff, color=col, lw=1.3, marker="o", ms=3.0, mew=0, zorder=4)
+    ax.annotate(f"{diff[-1]:.2f}%", (k[-1], diff[-1]), xytext=(0, -4), textcoords="offset points",
+                ha="center", va="top", fontsize=5.8, color=col, fontweight="bold")
+    ax.annotate(f"{same[-1]:.2f}%", (k[-1], same[-1]), xytext=(0, 4), textcoords="offset points",
+                ha="center", va="bottom", fontsize=5.8, color=SUBINK)
+    ax.text(k[0] + 0.15, diff[0], f"{diff[0]:.2f}%", ha="left", va="bottom", fontsize=5.8, color=INK)
+    ax.set_xticks(k)
+    ax.set_xlim(0.6, len(k) + 0.4)
+    ax.set_ylim(0, 2.4)
+    ax.grid(axis="y", color=GRID, lw=0.4, zorder=0)
+    style_ax(ax)
+    ax.tick_params(axis="y", labelsize=6.2)
+    return diff, same
 
 
 # --------------------------------------------------------------- figure ----
@@ -337,7 +339,6 @@ def build_figure():
     rmse_hard = {k: df.groupby("seg_name").err.apply(rmse).to_dict() for k, (_, df) in data.items()}
     rmse_true = {k: df.groupby("seg_name").err_true.apply(rmse).to_dict() for k, (_, df) in data.items()}
     norm_pos = Normalize(vmin=0.7, vmax=2.7)
-    norm_band = Normalize(vmin=0.0, vmax=6.0)
 
     mm = 1 / 25.4
     fig = plt.figure(figsize=(174 * mm, 112 * mm))
@@ -367,21 +368,20 @@ def build_figure():
         draw_errors(ax_e, ax_r, name, met, df, rh, rt, best, worst)
 
         ax_d = fig.add_axes([x0, rD[0], cw, rD[1] - rD[0]])
-        out[name] = draw_bands(ax_d, name, df, norm_band)
+        out[name] = draw_combine(ax_d, name, df)
 
         if c == 0:
             ax_e.set_ylabel("Error (% SOH)", fontsize=6.7, labelpad=1)
             ax_r.set_ylabel("RMSE (%)", fontsize=6.7, labelpad=1)
-            ax_d.set_ylabel("Scenario", fontsize=6.7, labelpad=1)
-        ax_d.set_xlabel("True SOH band", fontsize=6.7, labelpad=1)
+            ax_d.set_ylabel("RMSE of mean (%)", fontsize=6.7, labelpad=1)
+        ax_d.set_xlabel("Segments combined", fontsize=6.7, labelpad=1)
 
     # panel letters and row titles
     rows = [(rB, "(a)", "Error per scenario"),
-            (rD, "(b)", "Scenario RMSE by SOH band")]
+            (rD, "(b)", "Combining segments")]
     for (lo, hi), lab, title in rows:
         top = hi + (0.055 if lab == "(a)" else 0.062)
         fig.text(0.008, top, lab, fontsize=9.8, fontweight="bold", va="center")
-        fig.text(0.045, top, title, fontsize=7.4, va="center", color=INK, style="italic")
 
     # legends
     leg = [Rectangle((0, 0), 1, 1, fc=SUBINK, lw=0, label="classifier routing"),
@@ -391,26 +391,25 @@ def build_figure():
            Line2D([], [], marker="$▼$", ls="", ms=3.5, color="#2F6B4F", label="best")]
     fig.legend(handles=leg, loc="center right", bbox_to_anchor=(R, rB[1] + 0.055), ncol=5, fontsize=6.1,
                frameon=False, handlelength=1.3, columnspacing=1.0, handletextpad=0.4)
-    cax2 = fig.add_axes([R - 0.17, rD[1] + 0.058, 0.17, 0.014])
-    cb2 = fig.colorbar(ScalarMappable(norm=norm_band, cmap=CMAP_BAND), cax=cax2, orientation="horizontal")
-    cb2.ax.tick_params(labelsize=5.8, length=1.5, pad=1)
-    cb2.outline.set_linewidth(0.4)
-    fig.text(R - 0.175, rD[1] + 0.065, "RMSE (%)    top numbers: share of test segments",
-             ha="right", va="center", fontsize=6.1)
+    leg2 = [Line2D([], [], color=INK, lw=1.3, marker="o", ms=3.0, mew=0, label="different positions in one cycle"),
+            Line2D([], [], color=SUBINK, lw=1.0, ls=(0, (3, 1.5)), marker="s", ms=2.6, mew=0,
+                   label="one position over consecutive cycles")]
+    fig.legend(handles=leg2, loc="center right", bbox_to_anchor=(R, rD[1] + 0.062), ncol=2, fontsize=6.1,
+               frameon=False, handlelength=1.6, columnspacing=1.0, handletextpad=0.4)
     return fig, data, rmse_hard, rmse_true, out
 
 
 if __name__ == "__main__":
-    fig, data, rh, rt, bands = build_figure()
+    fig, data, rh, rt, comb = build_figure()
     outdir = Path(__file__).resolve().parent
-    fig.savefig(outdir / "fig7_routing_reliability.png", dpi=300)
-    fig.savefig(outdir / "fig7_routing_reliability.pdf")
-    print("saved", outdir / "fig7_routing_reliability.png")
+    fig.savefig(outdir / "fig6_routing_reliability.png", dpi=300, bbox_inches="tight", pad_inches=0.02)
+    fig.savefig(outdir / "fig6_routing_reliability.pdf", bbox_inches="tight", pad_inches=0.02)
+    print("saved", outdir / "fig6_routing_reliability.png")
     for name, (met, df) in data.items():
         mis = df[df.misrouted]
         print(name, "misrouted", len(mis), "of", len(df),
               "| RMSE on misrouted: routed %.2f true %.2f" % (rmse(mis.err), rmse(mis.err_true)) if len(mis) else "")
         print("  hard", {k: round(v, 2) for k, v in rh[name].items()})
         print("  true", {k: round(v, 2) for k, v in rt[name].items()})
-        mat, cnt = bands[name]
-        print("  bands\n", np.round(mat, 2), "\n", cnt.astype(int))
+        print("  combine k=1..6 positions", np.round(comb[name][0], 2).tolist(),
+              "| cycles", np.round(comb[name][1], 2).tolist())

@@ -10,12 +10,12 @@ w_seg (n2) changes. The figure explains why w_seg = 0.20 is the reference:
     (N_samp segments per zone, spacing Delta = (w_zone - w_seg)/(N_samp - 1)); overlap of adjacent
     segments annotated. An early-life MIT and HUST charge curve is drawn behind the axis.
 (b) Voltage span captured by a window against its centre on those curves (shape content).
-(c) RMSE against width: all, charge, discharge, MIT and HUST, with R^2 on a twin axis.
-(d) Scenario x width RMSE heatmap.
-(e) Per-cell RMSE of the 40 test cells, paired across widths.
-(f) Median absolute error against true SOH for each width (IQR band).
-(g) Position dependence d_bar of the 63 raw HIs (stage-1 test) for each width, tau_eff = 0.2.
-(h) Pipeline outcome per width: scenario-specific HIs, synergy groups, selected raw and kernel HIs.
+Current figure (2026-11-09, four panels; the schematic panels moved to Figure 1):
+(a) RMSE against width: all, charge, discharge, MIT and HUST, with R^2 on a twin axis.
+(b) Per-cell RMSE of the 40 test cells, paired across widths.
+(c) Position dependence d_bar of the 63 raw HIs (stage-1 test) for each width, tau_eff = 0.2.
+(d) Per scenario: RMSE for each width (top) and selected raw HIs with the selected kernel HIs stacked
+    on top (bottom).
 
 To add a run (e.g. w_seg = 0.35) put one entry in RUNS; panel (a) already shows 0.35 as a dashed
 row because it is the limiting case Delta = 0 where both segments of a zone coincide.
@@ -36,6 +36,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
 from matplotlib.patches import Rectangle, FancyBboxPatch
 from matplotlib.lines import Line2D
+import matplotlib.patheffects as pe
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(1, str(Path(__file__).resolve().parents[2]))
@@ -264,35 +265,6 @@ def panel_c(ax, R):
     return vals, r2
 
 
-def panel_d(ax, R, cax):
-    ws = sorted(R)
-    M = np.array([[rmse(R[w]["pred"].err[R[w]["pred"].seg_name == s]) for s in SCEN] for w in ws])
-    cmap = LinearSegmentedColormap.from_list("w", ["#F4EFE6", "#D9B48A", "#96473A", "#3E1F1A"])
-    im = ax.imshow(M, cmap=cmap, vmin=0.6, vmax=2.8, aspect="auto")
-    for i in range(M.shape[0]):
-        best = np.argmin(M[:, :].T[:, i]) if False else None
-        for j in range(M.shape[1]):
-            colbest = np.argmin(M[:, j]) == i
-            ax.text(j, i, f"{M[i, j]:.2f}", ha="center", va="center", fontsize=6.4,
-                    color="white" if M[i, j] > 1.9 else INK, fontweight="bold" if colbest else "normal")
-            if colbest:
-                ax.add_patch(Rectangle((j - 0.48, i - 0.46), 0.96, 0.92, fill=False, ec=INK, lw=0.7))
-    ax.set_xticks(range(6))
-    ax.set_xticklabels(SCEN_LABEL, rotation=0)
-    ax.set_yticks(range(len(ws)))
-    ax.set_yticklabels([f"{w:.2f}" for w in ws])
-    ax.axvline(2.5, color="white", lw=1.2)
-    for t, w in zip(ax.get_yticklabels(), ws):
-        t.set_color(W_COLOR[w])
-        t.set_fontweight("bold")
-    ax.tick_params(length=0)
-    cb = plt.colorbar(im, cax=cax, orientation="horizontal")
-    cb.set_label("Scenario RMSE (%)  (box: best width per scenario)", fontsize=6.2)
-    cb.ax.tick_params(labelsize=6)
-    label(ax, "(b)")
-    return M
-
-
 def panel_e(ax, R):
     ws = sorted(R)
     cells = sorted(R[REF]["pred"].cell_id.unique())
@@ -324,31 +296,8 @@ def panel_e(ax, R):
     ax.legend(handles=[Line2D([], [], color=DATASET_COLOR[k], lw=0.8, marker="o", ms=2.5, label=k)
                        for k in ("MIT", "HUST")] + [Line2D([], [], color=INK, lw=1.2, label="Median")],
               loc="upper right", bbox_to_anchor=(1.0, 0.9), frameon=False, fontsize=5.8, handlelength=1.4)
-    label(ax, "(c)")
+    label(ax, "(b)")
     return per, med, wins
-
-
-def panel_f(ax, R):
-    bins = np.arange(0.72, 1.035, 0.02)
-    cen = 0.5 * (bins[1:] + bins[:-1]) * 100
-    for w in sorted(R):
-        p = R[w]["pred"]
-        idx = np.digitize(p.soh_true.values, bins) - 1
-        ae = p.err.abs().values
-        q = np.full((len(cen), 3), np.nan)
-        for b in range(len(cen)):
-            m = idx == b
-            if m.sum() > 200:
-                q[b] = np.percentile(ae[m], [25, 50, 75])
-        ax.fill_between(cen, q[:, 0], q[:, 2], color=W_COLOR[w], alpha=0.13, lw=0)
-        ax.plot(cen, q[:, 1], color=W_COLOR[w], lw=1.2 if w == REF else 0.8, marker="o", ms=1.8,
-                label=f"{w:.2f}")
-    ax.set_xlabel("True SOH (%)")
-    ax.set_ylabel("|Error| (%), median and IQR")
-    ax.invert_xaxis()
-    ax.grid(True, color=GRID, lw=0.35)
-    ax.legend(loc="upper left", frameon=False, fontsize=6, handlelength=1.4)
-    label(ax, "(d)")
 
 
 def panel_g(ax, R):
@@ -370,35 +319,46 @@ def panel_g(ax, R):
     ax.set_ylabel(r"Scenario dependence $\bar D$ of each raw HI")
     ax.set_xlim(-0.6, len(ws) - 0.4)
     ax.grid(True, axis="y", color=GRID, lw=0.35)
-    label(ax, "(e)", y=1.12)
+    label(ax, "(c)", y=1.12)
 
 
-def panel_h(ax, R):
+def panel_h(axt, ax, R):
+    """Scenario RMSE (top) above the selected raw and kernel HIs (bottom) on a shared scenario axis."""
     ws = sorted(R)
     nS = len(SCEN)
     bw = 0.8 / len(ws)
+    M = np.array([[rmse(R[w]["pred"].err[R[w]["pred"].seg_name == s]) for s in SCEN] for w in ws])
+    xs = {w: np.arange(nS) + (i - (len(ws) - 1) / 2) * bw for i, w in enumerate(ws)}
+    for j in range(nS):
+        axt.plot([xs[w][j] for w in ws], M[:, j], color=FAINT, lw=0.5, zorder=1)
     for i, w in enumerate(ws):
-        x = np.arange(nS) + (i - (len(ws) - 1) / 2) * bw
+        axt.scatter(xs[w], M[i], s=11, color=W_COLOR[w], edgecolor="white", lw=0.4, zorder=3)
+        for xj, v in zip(xs[w], M[i]):
+            axt.text(xj, v + 0.12, f"{v:.2f}", ha="center", va="bottom", fontsize=4.9, color=W_COLOR[w],
+                     path_effects=[pe.withStroke(linewidth=1.6, foreground="white")], zorder=4)
         raw = [R[w]["raw_sel"][s] for s in SCEN]
         ker = [R[w]["ker_sel"][s] for s in SCEN]
-        grp = [R[w]["groups"][s] for s in SCEN]
-        ax.bar(x, raw, bw * 0.92, color=W_COLOR[w], alpha=0.75, lw=0)
-        ax.bar(x, ker, bw * 0.92, bottom=raw, color=W_COLOR[w], alpha=0.35, hatch="////",
+        ax.bar(xs[w], raw, bw * 0.92, color=W_COLOR[w], alpha=0.75, lw=0)
+        ax.bar(xs[w], ker, bw * 0.92, bottom=raw, color=W_COLOR[w], alpha=0.35, hatch="////",
                edgecolor="white", lw=0)
-        ax.scatter(x, grp, marker="_", s=14, color=INK, lw=0.9, zorder=4)
+    for a in (axt, ax):
+        a.axvline(2.5, color=FAINT, lw=0.5, ls=":")
+        a.grid(True, axis="y", color=GRID, lw=0.35)
+        a.set_xlim(-0.5, nS - 0.5)
+    axt.set_ylim(0.5, M.max() + 0.6)
+    axt.set_ylabel("Scenario\nRMSE (%)")
+    axt.tick_params(axis="x", labelbottom=False)
     ax.set_xticks(range(nS))
     ax.set_xticklabels(SCEN_LABEL)
-    ax.axvline(2.5, color=FAINT, lw=0.5, ls=":")
-    ax.set_ylabel("Number of HIs / groups")
-    ax.grid(True, axis="y", color=GRID, lw=0.35)
+    ax.set_ylabel("Selected HIs")
     h = [Rectangle((0, 0), 1, 1, color=W_COLOR[w], alpha=0.75, label=f"{w:.2f}") for w in ws]
     h += [Rectangle((0, 0), 1, 1, facecolor=FAINT, alpha=0.5, hatch="////", edgecolor="white",
-                    label="+ selected kernel"),
-          Line2D([], [], marker="_", color=INK, ls="none", ms=6, mew=0.9, label="synergy groups")]
-    ax.legend(handles=h, loc="upper left", ncol=3, frameon=False, fontsize=5.8, handlelength=1.2,
+                    label="+ selected kernel")]
+    ax.legend(handles=h, loc="upper left", ncol=4, frameon=False, fontsize=5.8, handlelength=1.2,
               columnspacing=0.7)
-    ax.set_ylim(0, max(R[w]["raw_sel"][s] + R[w]["ker_sel"][s] for w in ws for s in SCEN) * 1.32)
-    label(ax, "(f)")
+    ax.set_ylim(0, max(R[w]["raw_sel"][s] + R[w]["ker_sel"][s] for w in ws for s in SCEN) * 1.3)
+    label(axt, "(d)", y=1.32)
+    return M
 
 
 # ----------------------------------------------------------------- main ----
@@ -407,26 +367,20 @@ def main():
     R = {w: load_run(p) for w, p in RUNS.items()}
     mm = 1 / 25.4
     # 2026-11-05: the segment placement and voltage span panels moved to Figure 1(d)(e)
+    # 2026-11-09: four panels. The scenario heat map and the HI counts merge into (d); the error-vs-SOH
+    # panel is dropped.
     fig = plt.figure(figsize=(174 * mm, 122 * mm))
-    gs = GridSpec(2, 1, figure=fig, height_ratios=[1.0, 1.0], hspace=0.45,
+    gs = GridSpec(2, 1, figure=fig, height_ratios=[1.0, 1.0], hspace=0.42,
                   left=0.07, right=0.94, top=0.94, bottom=0.075)
-    mid = GridSpecFromSubplotSpec(1, 3, gs[0], width_ratios=[1.0, 1.25, 0.95], wspace=0.55)
-    bot = GridSpecFromSubplotSpec(1, 3, gs[1], width_ratios=[1.0, 0.8, 1.45], wspace=0.42)
+    top = GridSpecFromSubplotSpec(1, 2, gs[0], width_ratios=[1.0, 1.0], wspace=0.42)
+    bot = GridSpecFromSubplotSpec(1, 2, gs[1], width_ratios=[0.8, 2.0], wspace=0.3)
 
-    ax_c = fig.add_subplot(mid[0])
-    vals, r2 = panel_c(ax_c, R)
-    dgs = GridSpecFromSubplotSpec(2, 1, mid[1], height_ratios=[1, 0.07], hspace=0.55)
-    ax_d = fig.add_subplot(dgs[0])
-    M = panel_d(ax_d, R, fig.add_subplot(dgs[1]))
-    ax_e = fig.add_subplot(mid[2])
-    per, med, wins = panel_e(ax_e, R)
-
-    ax_f = fig.add_subplot(bot[0])
-    panel_f(ax_f, R)
-    ax_g = fig.add_subplot(bot[1])
-    panel_g(ax_g, R)
-    ax_h = fig.add_subplot(bot[2])
-    panel_h(ax_h, R)
+    vals, r2 = panel_c(fig.add_subplot(top[0]), R)
+    per, med, wins = panel_e(fig.add_subplot(top[1]), R)
+    panel_g(fig.add_subplot(bot[0]), R)
+    hgs = GridSpecFromSubplotSpec(2, 1, bot[1], height_ratios=[0.8, 1.2], hspace=0.08)
+    ax_ht = fig.add_subplot(hgs[0])
+    M = panel_h(ax_ht, fig.add_subplot(hgs[1], sharex=ax_ht), R)
 
     fig.savefig(OUT / "fig8_window_sweep.png", dpi=300)
     fig.savefig(OUT / "fig8_window_sweep.pdf")
