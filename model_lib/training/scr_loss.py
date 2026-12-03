@@ -167,7 +167,13 @@ class SCRLoss(nn.Module):
                         p_scen[model._specific_idx] = gate.gate_prob()
                 else:
                     p_scen = gate.gate_prob()
-                p_active = 1.0 - (1.0 - p_probe) * (1.0 - p_scen)
+                if getattr(model, "l0_separate", False):
+                    # 2026-12-02 l0_separate(drop_probe_from_regression 전용): probe는 분류에만,
+                    # scen은 회귀에만 쓰이므로 각자 쓰는 만큼 따로 매긴다. 합집합 확률로 매기면
+                    # probe가 연 HI는 scen 게이트에 L0 신호가 (1-p_probe)≈0으로 가려져 공짜가 된다.
+                    p_active = p_probe + p_scen
+                else:
+                    p_active = 1.0 - (1.0 - p_probe) * (1.0 - p_scen)
                 raw_penalty = raw_penalty + (eff_cost_vec * p_active).sum()
             norm = self.l0_norm_constant if self.l0_norm_constant is not None else _n_scen
             penalty = penalty + raw_penalty / norm

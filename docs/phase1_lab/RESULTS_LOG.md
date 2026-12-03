@@ -6510,3 +6510,641 @@
 - **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
 
 ---
+
+### 2026-12-02 03:14 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0313_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0313_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_groups.json`
+- **핵심 수치**: 전체 HI 26개 -> 그룹 26개, 평균 그룹 크기 2.85
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 03:16 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0313_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0313_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0313_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nz_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 17개 -> 최종 17개, 평균 train R^2=0.3143, 시나리오별 개수={'chg': 9, 'dis': 8}, 결합 다중공선성 배제: raw 33개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 04:14 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0413_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0413_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_groups.json`
+- **핵심 수치**: 전체 HI 25개 -> 그룹 25개, 평균 그룹 크기 3.08
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 04:16 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0413_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0413_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0413_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nz_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 17개 -> 최종 17개, 평균 train R^2=0.3867, 시나리오별 개수={'chg': 9, 'dis': 8}, 결합 다중공선성 배제: raw 28개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 05:40 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0540_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0540_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_groups.json`
+- **핵심 수치**: 전체 HI 20개 -> 그룹 20개, 평균 그룹 크기 3.15
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 05:41 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0540_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0540_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0540_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nz_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 15개 -> 최종 15개, 평균 train R^2=0.3918, 시나리오별 개수={'chg': 7, 'dis': 8}, 결합 다중공선성 배제: raw 47개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 06:21 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0620_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0620_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_groups.json`
+- **핵심 수치**: 전체 HI 75개 -> 그룹 75개, 평균 그룹 크기 2.85
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 06:22 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0620_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0620_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0620_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sf_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 48개 -> 최종 48개, 평균 train R^2=0.4123, 시나리오별 개수={'chg_lo': 6, 'chg_mid': 11, 'chg_hi': 12, 'dis_hi': 5, 'dis_mid': 7, 'dis_lo': 7}, 결합 다중공선성 배제: raw 120개/kernel 1개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 07:35 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0734_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0734_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_groups.json`
+- **핵심 수치**: 전체 HI 74개 -> 그룹 74개, 평균 그룹 크기 2.82
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 07:37 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0734_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0734_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_0734_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sf_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 47개 -> 최종 47개, 평균 train R^2=0.4840, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 5, 'chg_hi': 11, 'dis_hi': 6, 'dis_mid': 12, 'dis_lo': 8}, 결합 다중공선성 배제: raw 111개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 10:04 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1004_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1004_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_groups.json`
+- **핵심 수치**: 전체 HI 60개 -> 그룹 60개, 평균 그룹 크기 2.73
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 10:05 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1004_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1004_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1004_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sf_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 34개 -> 최종 34개, 평균 train R^2=0.5047, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 7, 'chg_hi': 7, 'dis_hi': 7, 'dis_mid': 5, 'dis_lo': 3}, 결합 다중공선성 배제: raw 152개/kernel 1개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 10:58 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1057_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1057_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_groups.json`
+- **핵심 수치**: 전체 HI 26개 -> 그룹 26개, 평균 그룹 크기 2.85
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 10:59 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1057_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1057_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1057_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-nf_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 16개 -> 최종 16개, 평균 train R^2=0.3356, 시나리오별 개수={'chg': 9, 'dis': 7}, 결합 다중공선성 배제: raw 33개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 11:56 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1155_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1155_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_groups.json`
+- **핵심 수치**: 전체 HI 27개 -> 그룹 27개, 평균 그룹 크기 2.85
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 11:58 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1155_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1155_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1155_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-nf_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 17개 -> 최종 17개, 평균 train R^2=0.3688, 시나리오별 개수={'chg': 9, 'dis': 8}, 결합 다중공선성 배제: raw 27개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 13:42 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1342_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1342_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_groups.json`
+- **핵심 수치**: 전체 HI 22개 -> 그룹 22개, 평균 그룹 크기 2.86
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 13:43 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1342_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1342_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1342_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-nf_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 15개 -> 최종 15개, 평균 train R^2=0.3933, 시나리오별 개수={'chg': 7, 'dis': 8}, 결합 다중공선성 배제: raw 47개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 14:26 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1423_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1423_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_groups.json`
+- **핵심 수치**: 전체 HI 74개 -> 그룹 74개, 평균 그룹 크기 3.27
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 14:29 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1423_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1423_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1423_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit-hust_st-pool_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 57개 -> 최종 57개, 평균 train R^2=0.3413, 시나리오별 개수={'chg_lo': 8, 'chg_mid': 10, 'chg_hi': 12, 'dis_hi': 7, 'dis_mid': 10, 'dis_lo': 10}, 결합 다중공선성 배제: raw 80개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 18:47 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1846_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1846_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_groups.json`
+- **핵심 수치**: 전체 HI 86개 -> 그룹 86개, 평균 그룹 크기 2.86
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 18:48 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1846_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1846_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_1846_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-rn_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 56개 -> 최종 56개, 평균 train R^2=0.2520, 시나리오별 개수={'chg_lo': 7, 'chg_mid': 12, 'chg_hi': 13, 'dis_hi': 7, 'dis_mid': 7, 'dis_lo': 10}, 결합 다중공선성 배제: raw 87개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-02 22:18 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_2216_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_2216_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_groups.json`
+- **핵심 수치**: 전체 HI 89개 -> 그룹 89개, 평균 그룹 크기 2.76
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-02 22:20 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_2216_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_2216_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1202_2216_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-rn_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 54개 -> 최종 54개, 평균 train R^2=0.2151, 시나리오별 개수={'chg_lo': 6, 'chg_mid': 8, 'chg_hi': 11, 'dis_hi': 8, 'dis_mid': 11, 'dis_lo': 10}, 결합 다중공선성 배제: raw 75개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 02:54 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0253_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0253_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_groups.json`
+- **핵심 수치**: 전체 HI 85개 -> 그룹 85개, 평균 그룹 크기 2.55
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 02:54 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0253_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0253_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0253_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-rn_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 45개 -> 최종 45개, 평균 train R^2=0.2621, 시나리오별 개수={'chg_lo': 6, 'chg_mid': 9, 'chg_hi': 8, 'dis_hi': 9, 'dis_mid': 8, 'dis_lo': 5}, 결합 다중공선성 배제: raw 102개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 09:38 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0937_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0937_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_groups.json`
+- **핵심 수치**: 전체 HI 73개 -> 그룹 73개, 평균 그룹 크기 2.92
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 09:39 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0937_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0937_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_0937_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dc_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 48개 -> 최종 48개, 평균 train R^2=0.4204, 시나리오별 개수={'chg_lo': 7, 'chg_mid': 11, 'chg_hi': 12, 'dis_hi': 6, 'dis_mid': 6, 'dis_lo': 6}, 결합 다중공선성 배제: raw 118개/kernel 1개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 10:54 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1053_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1053_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_groups.json`
+- **핵심 수치**: 전체 HI 72개 -> 그룹 72개, 평균 그룹 크기 2.85
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 10:56 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1053_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1053_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1053_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dc_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 47개 -> 최종 47개, 평균 train R^2=0.4597, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 6, 'chg_hi': 11, 'dis_hi': 6, 'dis_mid': 11, 'dis_lo': 8}, 결합 다중공선성 배제: raw 116개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 12:46 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1246_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1246_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_groups.json`
+- **핵심 수치**: 전체 HI 57개 -> 그룹 57개, 평균 그룹 크기 2.77
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 12:47 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1246_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1246_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1246_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dc_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 33개 -> 최종 33개, 평균 train R^2=0.4824, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 7, 'chg_hi': 7, 'dis_hi': 6, 'dis_mid': 5, 'dis_lo': 3}, 결합 다중공선성 배제: raw 154개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 13:28 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1327_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1327_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_groups.json`
+- **핵심 수치**: 전체 HI 73개 -> 그룹 73개, 평균 그룹 크기 2.92
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 13:29 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1327_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1327_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1327_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-sh_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 48개 -> 최종 48개, 평균 train R^2=0.4204, 시나리오별 개수={'chg_lo': 7, 'chg_mid': 11, 'chg_hi': 12, 'dis_hi': 6, 'dis_mid': 6, 'dis_lo': 6}, 결합 다중공선성 배제: raw 118개/kernel 1개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 15:04 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1502_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1502_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_groups.json`
+- **핵심 수치**: 전체 HI 72개 -> 그룹 72개, 평균 그룹 크기 2.85
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 15:05 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1502_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1502_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1502_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-sh_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 47개 -> 최종 47개, 평균 train R^2=0.4597, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 6, 'chg_hi': 11, 'dis_hi': 6, 'dis_mid': 11, 'dis_lo': 8}, 결합 다중공선성 배제: raw 116개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 17:14 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1714_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1714_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_groups.json`
+- **핵심 수치**: 전체 HI 57개 -> 그룹 57개, 평균 그룹 크기 2.77
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 17:15 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1714_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1714_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1714_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-sh_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 33개 -> 최종 33개, 평균 train R^2=0.4824, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 7, 'chg_hi': 7, 'dis_hi': 6, 'dis_mid': 5, 'dis_lo': 3}, 결합 다중공선성 배제: raw 154개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 18:06 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1805_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1805_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_groups.json`
+- **핵심 수치**: 전체 HI 73개 -> 그룹 73개, 평균 그룹 크기 2.92
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 18:07 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1805_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1805_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_1805_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_mit_st-dcsh_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 48개 -> 최종 48개, 평균 train R^2=0.4204, 시나리오별 개수={'chg_lo': 7, 'chg_mid': 11, 'chg_hi': 12, 'dis_hi': 6, 'dis_mid': 6, 'dis_lo': 6}, 결합 다중공선성 배제: raw 118개/kernel 1개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 20:04 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2003_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2003_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_groups.json`
+- **핵심 수치**: 전체 HI 72개 -> 그룹 72개, 평균 그룹 크기 2.85
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 20:06 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2003_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2003_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2003_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_hust_st-dcsh_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 47개 -> 최종 47개, 평균 train R^2=0.4597, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 6, 'chg_hi': 11, 'dis_hi': 6, 'dis_mid': 11, 'dis_lo': 8}, 결합 다중공선성 배제: raw 116개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---
+
+### 2026-12-03 22:12 — synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_groups
+
+- **목적**: Phase1 이전 HI 시너지 그룹 사전 구성 (편상관계수 필터 = 다중공선성 배제 + 시너지 발굴 통합)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\6_synergy\synergy.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2212_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2212_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_seed42\synergy_groups_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_groups.json`
+- **핵심 수치**: 전체 HI 57개 -> 그룹 57개, 평균 그룹 크기 2.77
+- **해석 / 다음 액션**: 평균 그룹 크기가 1에 가까우면 대부분 HI가 독립적(다중공선성/시너지 둘 다 약함), 4에 가까우면 대부분 HI가 큰 시너지 그룹으로 묶임 — Stage4 클러스터 개수(39~55/64)와 함께 보면 이 그룹 구조가 타당한지 교차검증 가능.
+
+---
+
+### 2026-12-03 22:13 — kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_kernel
+
+- **목적**: 시너지 그룹(크기2+)을 RBF 커널로 그룹당 1개 HI로 융합(raw HI는 유지, 추가) + 정규화 통계 저장 + 결합(raw+kernel) 다중공선성 배제(시나리오별)
+- **명령어**:
+  ```powershell
+  C:\Users\ksshin\.conda\envs\LFP_SOH_ESTIMATION\python.exe C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\7_kernel\kernel.py --out-dir C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2212_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_seed42
+  ```
+- **결과 파일**:
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2212_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_kernel.pkl`
+  - `C:\Users\ksshin\Desktop\ChanminLee\SOH_ESTIMATION\model_lib\results\p1v2_runs\1203_2212_p1v2_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_seed42\kernel_group_features_hi63_scen_trm_union_nowarm_tiebreak_dstune_l0-1e-4_n2-20_tju_st-dcsh_kernel_combined_redundancy.json`
+- **핵심 수치**: 후보 33개 -> 최종 33개, 평균 train R^2=0.4824, 시나리오별 개수={'chg_lo': 5, 'chg_mid': 7, 'chg_hi': 7, 'dis_hi': 6, 'dis_mid': 5, 'dis_lo': 3}, 결합 다중공선성 배제: raw 154개/kernel 0개
+- **해석 / 다음 액션**: 이 pkl은 train.py --kernel-features-pkl로 넘기면 x_hi(raw HI)는 그대로 두고 x_kernel(정규화된 커널 융합값)을 별도 게이트(scen_kernel_gates)로 추가한다 — raw HI와 커널 HI를 동시에 쓰는 게 목적. 평균 train R^2가 각 그룹 멤버 HI 개별 상관보다 뚜렷이 높다면 비선형 시너지가 실제로 존재한다는 신호. _combined_redundancy.json은 train.py --combined-redundancy-json으로 넘기면 시나리오별로 raw+kernel 통틀어 |r|>=0.95인 HI를 전부 그 시나리오에서 배제한다.
+
+---

@@ -241,8 +241,17 @@ class SCRModel(nn.Module):
         # SOC 참조값을 직접 보면 어떻게 되는가"를 재는 실험용 토글(docs/validation/logics.md
         # §7 연장 논의). True면 forward()에서 feat_parts에 batch["q_ref"]를 덧붙인다.
         self.soc_ref_to_regression = bool((model_cfg or {}).get("soc_ref_to_regression", False))
+        # l0_separate(2026-12-02): drop_probe_from_regression일 때 L0를 probe·scen 게이트에 따로
+        # 매긴다(scr_loss._raw_hi_penalty). 기본 False면 기존처럼 합집합 확률로 매긴다.
+        self.l0_separate = bool((model_cfg or {}).get("l0_separate", False))
+        if self.l0_separate and not self.drop_probe_from_regression:
+            raise ValueError("l0_separate=True는 drop_probe_from_regression=True(probe가 회귀에 안 쓰임)와만 씁니다.")
+        # scen_head_embed(2026-12-02): 회귀 헤드의 raw HI 투영을 시나리오별로(cap_heads.TransformerHead
+        # scen_embeds). 게이트 서브셋과 투영 가중치를 함께 시나리오별로 만든다. 끄면 기존과 같다.
+        self.scen_head_embed = bool((model_cfg or {}).get("scen_head_embed", False))
         self.cap_head = build_cap_head(model_cfg or {}, d_head=d_head, dropout=dropout,
-                                        n_kernel_hi=self.n_kernel_hi)
+                                        n_kernel_hi=self.n_kernel_hi,
+                                        n_scenarios=self.n_scenarios if self.scen_head_embed else 0)
         # HL-Gauss(2026-11-07, model_cfg reg_loss="hl_gauss"): cap_head가 [hl_min, hl_max]를
         # hl_n_bins칸으로 나눈 칸별 logit을 내고, cap_pred는 softmax 기댓값(칸 중심 가중평균).
         # 칸 경계는 config.yaml 값에서 결정적으로 다시 만들어지므로 state_dict에 넣지 않는다.
@@ -657,11 +666,12 @@ class SCRModel(nn.Module):
                                                               # drop_probe=True: 위에서 N_HI만큼 뺌
                                                               # soc_ref_to_regression=True: +1(q_ref)
         cap_logits = None
+        head_args = (feat, scen_idx) if self.scen_head_embed else (feat,)   # 원본 scen_idx(hard면 예측 시나리오)
         if self.hl_gauss:
-            cap_logits = self.cap_head(feat)                 # (B, hl_n_bins)
+            cap_logits = self.cap_head(*head_args)           # (B, hl_n_bins)
             cap_pred = torch.softmax(cap_logits, dim=1) @ self.hl_centers   # (B,) 기댓값
         else:
-            cap_pred = self.cap_head(feat)                   # (B,)
+            cap_pred = self.cap_head(*head_args)             # (B,)
 
         # CE head: [probe_x || direction [|| 커널 후보]] → class logits
         # (Phase 1 dual-objective only). 2026-10-07: probe_kernel_gates가 있으면

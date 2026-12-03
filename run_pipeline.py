@@ -517,11 +517,14 @@ def main():
                 print("  파이프라인 중단.")
                 sys.exit(1)
 
-        # ── Step 9 완료 후: 시나리오별 raw HI 게이트 선택 매트릭스 자동 생성 —
-        # 순수 시각화 부산물이라 실패해도 파이프라인 전체를 막지 않는다. ──
+        # ── Step 9 완료 후: 분류 선택 / 회귀 선택 HI 매트릭스 두 장 자동 생성 —
+        # 순수 시각화 부산물이라 실패해도 파이프라인 전체를 막지 않는다.
+        # 2026-12-02: 시나리오 게이트 확률만 그리던 plot_hi_selection_matrix.py 대신
+        # 체크포인트 log_alpha로 방향 게이트·시나리오 게이트·배제 마스크를 합성한
+        # plot_hi_selection_split.py를 쓴다(옛 스크립트는 Fig. 5 스크립트가 함수를 재사용해 남겨 둠). ──
         if num == 9 and ok and run_src:
-            plot_script = ROOT / "9_eval" / "plot_hi_selection_matrix.py"
-            print(f"\n  → HI 선택 매트릭스 플랏 생성: {run_src}")
+            plot_script = ROOT / "9_eval" / "plot_hi_selection_split.py"
+            print(f"\n  → HI 선택 매트릭스(분류/회귀) 플랏 생성: {run_src}")
             subprocess.run(
                 [sys.executable, str(plot_script), "--run-dir", str(run_src)],
                 cwd=str(ROOT),
