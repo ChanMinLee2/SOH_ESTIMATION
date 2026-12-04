@@ -101,7 +101,10 @@ def _load(run_dir: Path) -> dict:
     ck = torch.load(run_dir / "checkpoints" / "best_by_saturation.pt", map_location="cpu")
     sd = ck["model_state"]
     is_open = lambda t: (t > OPEN_LOGIT).tolist()
-    P = [is_open(sd["charge_probe_gate.log_alpha"]), is_open(sd["discharge_probe_gate.log_alpha"])]
+    if "charge_probe_gate.log_alpha" in sd:
+        P = [is_open(sd["charge_probe_gate.log_alpha"]), is_open(sd["discharge_probe_gate.log_alpha"])]
+    else:   # direction_gate_only(2026-12-04): probe 게이트 없음 — 방향 게이트는 scen_gates 0/1
+        P = [[False] * n_hi, [False] * n_hi]
     shared = set()
     S = []
     for s in range(n_s):

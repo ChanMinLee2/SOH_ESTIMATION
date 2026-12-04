@@ -211,9 +211,14 @@ def _extract_segment_rows(rec_iter, spec_names: list, dataset: str, cell_id: str
         _srow.update(_strip_seg_suffix(_seg_diff(vs, ims, dts, qcs, seg), seg))
         _srow.update(_strip_seg_suffix(_seg_lfp(vs, ims, dts, qcs, seg), seg))
         _mc = _seg_morph_curves(vs, ims, dts)
+        # 형태 HI의 BOL 기준 = 같은 키의 첫 유효 세그먼트. 위치 슬롯이 있으면(n_seg full 배치,
+        # 2026-12-04) 같은 방향·같은 슬롯끼리 묶는다 — 시나리오 없이 방향 하나로 묶으면 0% 위치
+        # 세그먼트 하나가 모든 위치의 기준이 되어 위치 차이가 형태 거리에 섞인다.
+        _slot = _rec.meta.get("slot")
+        _key = seg if _slot is None else f"{seg}#{int(_slot)}"
         for _ct, _arr in zip(("vt", "vq", "ve"), _mc):
             if _arr is not None:
-                curve_buf.setdefault(seg, {}).setdefault(_ct, []).append((_srow, _arr))
+                curve_buf.setdefault(_key, {}).setdefault(_ct, []).append((_srow, _arr))
         rows.append(_srow)
     return rows
 
@@ -595,6 +600,11 @@ def _qfw_tag(axis_cfg: dict) -> str:
     # 동작과 100% 동일한 경로를 써야 하므로 빈 문자열 유지, 하위호환).
     tile_scope = axis_cfg.get("tile_scope")
     tile_scope_sfx = f"_tile{tile_scope}" if tile_scope is not None else ""
+    if axis_cfg.get("n_seg") is not None:
+        # 2026-12-04 full 배치 + 방향당 n_seg개 고정: n1·n_samples는 안 쓰이므로 태그에서 뺀다
+        # (parameters._qfref_axis_tag와 같은 공식)
+        from common.scenario.q_frac_wide import full_cover_n_seg   # 실제 개수 max(n_seg, ceil(1/n2))
+        return f"{n2_frag}_K-{full_cover_n_seg(axis_cfg['n_seg'], axis_cfg['n2'])}{_rand_suffix(axis_cfg)}{minpts_sfx}{assign_sfx}{tile_scope_sfx}"
     return f"n1-{n1}%_{n2_frag}_N-{ns}{_rand_suffix(axis_cfg)}{minpts_sfx}{assign_sfx}{tile_scope_sfx}"
 
 

@@ -336,7 +336,8 @@ def _build_probe_redundancy_mask(combined_redundancy: dict, spec) -> torch.Tenso
 
 def _gate_saturation_fraction(model: SCRModel) -> float:
     """게이트 확률이 애매한 [0.1,0.9] 구간에 있는 비율 — 낮을수록 더 확실하게 이산화됨."""
-    gates = [model.charge_probe_gate, model.discharge_probe_gate, *model.scen_gates]
+    gates = [g for g in (model.charge_probe_gate, model.discharge_probe_gate) if g is not None]
+    gates += list(model.scen_gates)   # direction_gate_only면 probe 게이트가 None(2026-12-04)
     if model.scen_kernel_gates is not None:
         gates += list(model.scen_kernel_gates)
     if model.probe_kernel_gates is not None:
@@ -890,7 +891,8 @@ def t6_run_training_loop(params: SimpleNamespace, hyperparams: SimpleNamespace, 
             beta_now = beta_min
         loss_fn.lambda_l0 = eff_l0
         for gate in [model.charge_probe_gate, model.discharge_probe_gate, *model.scen_gates]:
-            gate.BETA = beta_now
+            if gate is not None:   # direction_gate_only면 probe 게이트 없음
+                gate.BETA = beta_now
 
         # ---- train epoch ----
         model.train()
@@ -1026,7 +1028,8 @@ def t7_save_results(params: SimpleNamespace, data: SimpleNamespace, hyperparams:
     # 커널은 raw를 대체하지 않고 추가하므로).
     hi_cols_ref = get_hi_cols_for_seg("dis_hi")
     hi_cols_by_seg = {s: get_hi_cols_for_seg(spec.scenario_names[s]) for s in range(spec.n_scenarios)}
-    _save_probe_masks_to_json(model, output_dir / "gates" / "classification_HIs.json", hi_cols_ref)
+    if not getattr(model, "direction_gate_only", False):   # probe 게이트가 없으면 분류용 HI 파일도 없음
+        _save_probe_masks_to_json(model, output_dir / "gates" / "classification_HIs.json", hi_cols_ref)
     _save_scen_masks_with_shared(model, output_dir / "gates" / "regression_HIs.json", hi_cols_by_seg)
     _save_effective_regression_his(model, output_dir / "gates" / "regression_effective_HIs.json", hi_cols_by_seg)
 

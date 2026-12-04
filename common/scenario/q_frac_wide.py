@@ -48,6 +48,16 @@ import numpy as np
 
 from .base import ScenarioSpec, SegmentRecord, Segmenter
 from ._random_seg import sample_random_windows
+
+
+def full_cover_n_seg(n_seg: int, n2: float) -> int:
+    """2026-12-04: full 배치의 방향당 실제 세그먼트 수 = max(n_seg, ceil(1/n2)).
+
+    시작점이 [0, 1-n2]에 같은 간격이면 간격 (1-n2)/(k-1) ≤ n2일 때 빈틈이 없고, 이는 k ≥ 1/n2와 같다.
+    n_seg는 최소 개수로, 폭이 좁아 n_seg개로 사이클을 다 못 덮으면 덮을 만큼 늘린다
+    (n2 5% 20개, 10% 10개, 20%·30% 6개). parameters·logics의 경로 태그 K-{n}도 이 값을 쓴다.
+    """
+    return max(int(n_seg), int(np.ceil(1.0 / float(n2) - 1e-9)))
 # CV 구간 제거 비활성화로 더 이상 사용하지 않음 (iter_segments 참고)
 # from .vwindow import _detect_cv_start
 
@@ -109,16 +119,31 @@ class QFracWideSegmenter(Segmenter):
                                          # assign=="none"일 때만 자동으로 "full"을 쓴다 —
                                          # 명시적으로 "zone"|"full"을 주면 assign과 무관하게
                                          # 그 값을 그대로 쓴다(4가지 조합 전부 가능해짐).
+        n_seg: int | None = None,       # 2026-12-04: full 배치 전용 — 방향마다 길이 n2 세그먼트를
+                                         # [0, 1-n2] 시작점에 같은 간격으로 놓는다. 개수는 max(n_seg, ceil(1/n2))
+                                         # (full_cover_n_seg, 사이클 100% 커버). 주면 n1·
+                                         # n_samples는 쓰지 않는다(존 개념 없음, 경로 태그에서도 빠짐).
+                                         # None(기본)이면 예전 공식 (floor(n1/n2)+1)*3개 그대로.
     ):
-        if not (0.35 <= n1 <= 0.45):
-            raise ValueError(
-                f"q_frac_wide: n1은 [0.35, 0.45] 범위여야 합니다. 현재 n1={n1}"
-            )
-        # 2026-11-13: n2 == n1 허용 — 유효 시작 범위가 한 점이 되어 존 전체가 세그먼트 1개(n_samples=1)
-        if not (0 < n2 <= n1):
-            raise ValueError(
-                f"q_frac_wide: 0 < n2 <= n1 필요. 현재 n1={n1}, n2={n2}"
-            )
+        self.n_seg = None if n_seg is None else int(n_seg)
+        if self.n_seg is not None:
+            full = tile_scope == "full" or (tile_scope is None and assign == "none")
+            if not full or random_segment:
+                raise ValueError("q_frac_wide: n_seg는 tile_scope='full'(랜덤 세그먼트 아님)에서만 씁니다.")
+            if self.n_seg < 1:
+                raise ValueError(f"q_frac_wide: n_seg는 1 이상이어야 합니다. 현재 n_seg={n_seg}")
+            if not (0 < n2 < 1):
+                raise ValueError(f"q_frac_wide: 0 < n2 < 1 필요. 현재 n2={n2}")
+        else:
+            if not (0.35 <= n1 <= 0.45):
+                raise ValueError(
+                    f"q_frac_wide: n1은 [0.35, 0.45] 범위여야 합니다. 현재 n1={n1}"
+                )
+            # 2026-11-13: n2 == n1 허용 — 유효 시작 범위가 한 점이 되어 존 전체가 세그먼트 1개(n_samples=1)
+            if not (0 < n2 <= n1):
+                raise ValueError(
+                    f"q_frac_wide: 0 < n2 <= n1 필요. 현재 n1={n1}, n2={n2}"
+                )
         if random_segment and seg_len_pts < min_pts:
             raise ValueError(
                 f"q_frac_wide: random_segment 시 seg_len_pts({seg_len_pts}) >= min_pts({min_pts}) 필요.")
@@ -261,7 +286,8 @@ class QFracWideSegmenter(Segmenter):
         _extract 참고).
         """
         if self._full_range_tiling():
-            k = (int(np.floor(self.n1 / self.n2 + 1e-9)) + 1) * 3
+            k = (full_cover_n_seg(self.n_seg, self.n2) if self.n_seg is not None
+                 else (int(np.floor(self.n1 / self.n2 + 1e-9)) + 1) * 3)
             starts = self._start_positions(0.0, 1.0, n_count=k)
         else:
             starts = self._start_positions(zone_start, zone_end)
@@ -381,7 +407,7 @@ class QFracWideSegmenter(Segmenter):
                 zmask   = (q >= zone_start * q_tot) & (q <= zone_end * q_tot)
                 covered = np.zeros(len(q), dtype=bool)
 
-            for start_qf, end_qf, include_hi, extra_meta in plan:
+            for slot, (start_qf, end_qf, include_hi, extra_meta) in enumerate(plan):
                 # tile_scope="full" + assign in ("position_bin","mid_nmid")이면 세그먼트마다
                 # 실제 위치(중점) 기준으로 존을 다시 판정한다(위 _zone_of_qfrac, 2026-09-10
                 # 버그 수정, 2026-09-16 mid_nmid로 확장) — 그 외(zone-restricted, 또는
@@ -415,6 +441,10 @@ class QFracWideSegmenter(Segmenter):
                     "seg_len":   float(end_qf - start_qf),
                     "q_ref":     q_tot,
                 }
+                if self.n_seg is not None:
+                    # 2026-12-04: 방향 안 위치 슬롯(0..n_seg-1) — 형태 HI의 BOL 기준 곡선을
+                    # 같은 슬롯끼리 잡는 데 쓴다(4_hi_analysis/logics.py _extract_segment_rows).
+                    _meta["slot"] = slot
                 if extra_meta:
                     _meta.update(extra_meta)
                 records.append(SegmentRecord(
@@ -448,6 +478,10 @@ class QFracWideSegmenter(Segmenter):
         params = {"n1": self.n1, "n2": self.n2, "n_samples": self.n_samples,
                   "random_segment": self.random_segment, "seg_len_pts": self.seg_len_pts,
                   "min_pts": self.min_pts, "assign": self.assign}
+        if self.n_seg is not None:
+            # n1·n_samples는 이 모드에서 안 쓰이므로 spec에서도 뺀다
+            params = {k: v for k, v in params.items() if k not in ("n1", "n_samples")}
+            params.update({"n_seg": full_cover_n_seg(self.n_seg, self.n2), "tile_scope": "full"})
         if self.assign == "none":
             # 시나리오 라우팅을 감춘 대조군: 존 구분 없이 방향만 2개.
             # (docs/260816_RESULTS.md §5 no_scen) — n1/n2/n_samples/분모는 그대로.

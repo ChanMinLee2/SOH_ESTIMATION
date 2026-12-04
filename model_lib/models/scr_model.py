@@ -212,7 +212,33 @@ class SCRModel(nn.Module):
         else:
             self.probe_redundancy_mask = None
 
-        self._build_probe_gates(charge_probe_mask, discharge_probe_mask)  # Stage A
+        # direction_gate_only(2026-12-04, noscen 기본): 방향(충전/방전)별 게이트 하나씩만 둔다.
+        # noscen spec은 시나리오 2개(chg, dis)라 scen_gates가 곧 방향 게이트이고, probe 게이트와
+        # 분류기(probe_mlp)는 만들지 않는다. 회귀 입력은 scen_x(방향 게이트 통과) 하나.
+        self.direction_gate_only = bool((model_cfg or {}).get("direction_gate_only", False))
+        if self.direction_gate_only:
+            mc = model_cfg or {}
+            bad = []
+            if not (self.n_scenarios == 2 and spec.n_classes == 1
+                    and len(spec.charge_scenario_ids) == 1 and len(spec.discharge_scenario_ids) == 1):
+                bad.append(f"noscen spec(시나리오 2개·클래스 1개)이 아님(n_scenarios={self.n_scenarios})")
+            if with_probe_mlp:
+                bad.append("분류기 없음(lambda_scen=0)이어야 함")
+            if not mc.get("drop_probe_from_regression", False) or mc.get("probe_union_into_scen", False):
+                bad.append("drop_probe_from_regression=True, probe_union_into_scen=False여야 함")
+            if mc.get("l0_separate", False) or mc.get("scen_head_embed", False):
+                bad.append("l0_separate/scen_head_embed와 함께 쓸 수 없음")
+            if shared_hi_mask is not None:
+                bad.append("공유 게이트(interaction json) 없이 써야 함 — ACTIVE_INTERACTION_JSON=\"\"")
+            if n_gate_groups is not None or charge_probe_mask is not None or discharge_probe_mask is not None:
+                bad.append("웜스타트·고정 probe 마스크와 함께 쓸 수 없음")
+            if bad:
+                raise ValueError("direction_gate_only: " + "; ".join(bad))
+            self._fixed_probe = False
+            self.charge_probe_gate = None
+            self.discharge_probe_gate = None
+        else:
+            self._build_probe_gates(charge_probe_mask, discharge_probe_mask)  # Stage A
         self._build_scen_gates(scen_masks, scen_group_ids, shared_hi_mask, _scen_gate_bank_size)  # Stage B
         self._build_kernel_gates(n_kernel_hi, kernel_hi_counts, kernel_hi_costs, _gate_bank_size,
                                   with_probe_kernel)  # Stage B'
@@ -428,6 +454,8 @@ class SCRModel(nn.Module):
         B = x.size(0)
         probe_x = torch.zeros_like(x)
         probe_z = torch.zeros_like(x)
+        if self.direction_gate_only:   # probe 게이트 없음 — 0을 돌려줘 어디에도 안 쓰이게
+            return probe_x, probe_z
 
         ch_sel  = (direction > 0)   # charging samples
         dis_sel = (direction <= 0)  # discharging samples
@@ -786,6 +814,8 @@ class SCRModel(nn.Module):
     @torch.no_grad()
     def get_selected_probe_his(self) -> dict[str, list[int]]:
         """Returns {"charge": [active_hi_indices], "discharge": [...]}."""
+        if self.direction_gate_only:
+            return {"charge": [], "discharge": []}
         if self._fixed_probe:
             return {
                 "charge":    self._charge_probe_mask_buf.nonzero(as_tuple=False).squeeze(1).tolist(),

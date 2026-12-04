@@ -687,7 +687,9 @@ def _export_for_visualize(run_dir: Path, evaluator: SCREvaluator, test_modes: di
     _suffix = f"_{_ref_seg}"
     hi_names = [n[: -len(_suffix)] if n.endswith(_suffix) else n
                 for n in get_hi_cols_for_seg(_ref_seg)]
-    probe_json = json.loads((run_dir / "gates" / "classification_HIs.json").read_text(encoding="utf-8"))
+    # direction_gate_only(2026-12-04)면 probe 게이트가 없어 classification_HIs.json도 없다 → probe 행 생략
+    _cls_path = run_dir / "gates" / "classification_HIs.json"
+    probe_json = json.loads(_cls_path.read_text(encoding="utf-8")) if _cls_path.exists() else None
     scen_json = json.loads((run_dir / "gates" / "regression_HIs.json").read_text(encoding="utf-8"))
     with open(routing_dir / "routing_table.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -700,7 +702,8 @@ def _export_for_visualize(run_dir: Path, evaluator: SCREvaluator, test_modes: di
                     mask[idx] = "1"
             w.writerow([name] + mask)
 
-        _row("probe", probe_json.get("charge_ranked", []), probe_json.get("charge_probs", []))
+        if probe_json is not None:
+            _row("probe", probe_json.get("charge_ranked", []), probe_json.get("charge_probs", []))
         for s in range(spec.n_scenarios):
             _row(scen_json.get(f"seg_{s}_seg_name", f"seg_{s}"),
                  scen_json.get(f"seg_{s}_ranked", []), scen_json.get(f"seg_{s}_probs", []))

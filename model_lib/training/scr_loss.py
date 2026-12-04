@@ -142,7 +142,10 @@ class SCRLoss(nn.Module):
             return penalty
 
         ones = torch.ones_like(self.cost_vec)
-        if not model._fixed_probe:
+        if getattr(model, "direction_gate_only", False):
+            # 2026-12-04: probe 게이트 없음 → 합집합 식에서 p_probe=0이면 p_active = p_scen(방향 게이트)
+            p_probe_ch = p_probe_dis = torch.zeros_like(self.cost_vec)
+        elif not model._fixed_probe:
             p_probe_ch  = model.charge_probe_gate.gate_prob()
             p_probe_dis = model.discharge_probe_gate.gate_prob()
         else:

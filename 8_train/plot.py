@@ -147,6 +147,7 @@ def _plot_gate_probs(
         ("Charge Probe",    model.charge_probe_gate,    charge_m,    "steelblue"),
         ("Discharge Probe", model.discharge_probe_gate, discharge_m, "darkorange"),
     ]
+    gates_info = [g for g in gates_info if g[1] is not None]   # direction_gate_only면 probe 없음(2026-12-04)
     seg_names = model.spec.scenario_names
     for s in range(model.n_scenarios):
         gates_info.append((f"Scen: {seg_names[s]}", model.scen_gates[s], scen_k, "seagreen"))

@@ -35,7 +35,7 @@ FIXED_CANONICAL_DATASETS = ["MIT", "HUST"]  # Step 5~9에서 실제 로드할 �
 # ── 커널/다중공선성 파이프라인 설정(Step 5~8 산출물, Step 9가 소비) ───────
 ACTIVE_KERNEL_FEATURES_PKL = ""         # kernel.py 산출물 경로. ""=커널 HI 안 씀(2026-12-01 기본, K 매트릭스
                                          # 결론으로 커널 제거). None=자동탐색(None은 레거시 pkl로 폴백하니 끌 때는 "")
-ACTIVE_INTERACTION_JSON = None          # interaction.py 산출물 경로. None=자동탐색
+ACTIVE_INTERACTION_JSON = ""            # interaction.py 산출물 경로. ""=공유 게이트 안 씀(2026-12-04 기본, 방향별 게이트만). None=자동탐색
 ACTIVE_COMBINED_REDUNDANCY_JSON = ""    # 결합 다중공선성 배제 결과 경로. ""=배제 안 함(2026-12-01 기본). None=자동탐색
 ACTIVE_MAX_GROUP_SIZE = 4               # 시너지 그룹 최대 크기(HI 개수)
 ACTIVE_SYNERGY_REDUNDANCY_THRESHOLD = 0.9  # 다중공선성 판정 상관계수 임계값(0~1)
@@ -102,9 +102,10 @@ ACTIVE_REP_CELLS = None                 # 대표 셀 목록. None=데이터셋�
 # 바꾸려면 이 딕셔너리를 직접 수정하거나 run_pipeline.py --axis-config로 통째로
 # 오버라이드(부분 오버라이드는 지원 안 함).
 ACTIVE_AXIS_CONFIG: dict = {
-    "n1": 0.35,                 # 저/중 SOC 구간 경계 비율
     "n2": 0.20,                 # 세그먼트 길이 비율(전체 구간 대비)
-    "n_samples": 2,             # 존(zone)당 샘플링할 세그먼트 수
+    "n_seg": 6,                 # 2026-12-04: 방향마다 길이 n2 세그먼트를 [0, 1-n2] 시작점에 같은 간격으로
+                                 # 배치(full). 개수 = max(n_seg, ceil(1/n2))로 사이클 100% 커버(5% 20, 10% 10, 20%·30% 6).
+                                 # n1·n_samples(존 개념)는 안 씀. 6 = 옛 nf와 같은 개수
     "ref_lag": 1,                # SOC 레퍼런스로 쓸 과거 사이클 수(0=현재 사이클 자신)
     "noise_amp": 0.03,          # 레퍼런스 SOC 노이즈 진폭
     "noise_mode": "ou",         # 노이즈 모델: ou(평균회귀 랜덤워크) | sine(사인파)
@@ -112,10 +113,10 @@ ACTIVE_AXIS_CONFIG: dict = {
     "min_pts": 5,                # 세그먼트 최소 포인트 수(미만이면 병합/제외)
     "calibration_period": 100,  # 센서 재보정 주기(사이클). None=재보정 없음
     "offset_amp": 0.005,        # 센서 오프셋 노이즈 진폭
-    # "tile_scope": "full",        # 세그먼트 타일링 범위: zone(존 3개 안에서만 배치, 기본) |
-    #                              # full(전체 구간에 고르게 배치). assign(라벨)과 독립 축
-    # "assign": "none",         # 시나리오 라벨링: position_bin(6시나리오, 기본 — 주석 처리 시) |
-                                 # none(라벨 없음, 방향만 2개) | mid_nmid(4시나리오)
+    "tile_scope": "full",       # 세그먼트 타일링 범위: full(전체 구간에 고르게, 2026-12-04 기본) |
+                                 # zone(존 3개 안에서만 — n1·n_samples 필요, 시나리오 레거시)
+    "assign": "none",           # 시나리오 라벨링: none(라벨 없음, 방향만 2개 — 2026-12-04 기본) |
+                                 # position_bin(6시나리오, 레거시) | mid_nmid(4시나리오)
 }
 
 
@@ -137,6 +138,9 @@ def _qfref_axis_tag(axis_cfg: dict) -> str:
     rand_sfx = (f"_random-L{int(axis_cfg.get('seg_len_pts', 20))}"
                 if axis_cfg.get("random_segment", False) else "")
     base = f"n1-{n1}%_{n2_frag}_N-{ns}{rand_sfx}{minpts_sfx}{assign_sfx}{tile_scope_sfx}"
+    if axis_cfg.get("n_seg") is not None:   # 2026-12-04 full 배치 + 방향당 n_seg개(n1·N 없음)
+        from common.scenario.q_frac_wide import full_cover_n_seg   # 실제 개수 max(n_seg, ceil(1/n2))
+        base = f"{n2_frag}_K-{full_cover_n_seg(axis_cfg['n_seg'], axis_cfg['n2'])}{rand_sfx}{minpts_sfx}{assign_sfx}{tile_scope_sfx}"
     lag = int(axis_cfg.get("ref_lag", 0))
     noise_pct = int(round(axis_cfg.get("noise_amp", 0.03) * 100))
     mode = str(axis_cfg.get("noise_mode", "ou"))
@@ -220,7 +224,7 @@ FIXED_BETA_MIN = None                   # L0 게이트 온도(temperature) 최�
                                          # None=train.py 기본 0.1
 FIXED_L0_WARMUP_EPOCHS_OVERRIDE = None  # L0 페널티 warmup 에폭 수 오버라이드.
                                          # None=yaml 값 사용
-FIXED_L0_NORM_CONSTANT = 6              # L0 페널티 정규화 상수. None=n_scenarios로 나눔
+FIXED_L0_NORM_CONSTANT = None           # L0 페널티 정규화 상수. None=n_scenarios로 나눔(2026-12-04 기본: noscen 게이트 2개 평균)
                                          # (scen=6, noscen=2 — 같은 lambda_l0라도 게이트당
                                          # 실효 압력이 3배 차이남). 지금 noscen 대조군을
                                          # scen(n_scenarios=6)과 동일 압력으로 맞추려고 6
@@ -304,12 +308,14 @@ P1_MODEL_CONFIG: dict = {
         "resnet_d_hidden_factor": 2.0,
         "regression_model": "transformer",       # 회귀 헤드 종류: mlp|transformer|i_transformer|resnet_tab|ft_transformer
         "mlp_hidden_dims": [128, 64],
-        "drop_probe_from_regression": False,  # True면 cap_head 입력에서 probe_x 제외(mlp/resnet_tab/transformer/i_transformer 지원, ft_transformer만 미지원)
-        "probe_union_into_scen": True,  # True면 probe_x를 따로 붙이지 않고 회귀 raw HI 블록을 x·OR(z_probe, z_scen) 한 덩어리(N_HI칸)로 — drop_probe_from_regression=False와 함께 써야 함
+        "direction_gate_only": True,     # 2026-12-04: 방향(충전/방전)별 게이트 하나씩만 — probe 게이트·분류기 없음.
+                                         # noscen(assign none) 전용, drop_probe_from_regression=True·lambda_scen=0과 함께
+        "drop_probe_from_regression": True,  # True면 cap_head 입력에서 probe_x 제외(mlp/resnet_tab/transformer/i_transformer 지원, ft_transformer만 미지원)
+        "probe_union_into_scen": False,  # True면 probe_x를 따로 붙이지 않고 회귀 raw HI 블록을 x·OR(z_probe, z_scen) 한 덩어리(N_HI칸)로 — drop_probe_from_regression=False와 함께 써야 함
         "soc_ref_to_regression": ACTIVE_SOC_REF_TO_REGRESSION,  # True면 cap_head 입력에 q_ref 1칸 추가(mlp/resnet_tab만 지원)
     },
     "loss": {
-        "lambda_scen": 0.01,             # 분류 CE 손실 가중치
+        "lambda_scen": 0.0,              # 분류 CE 손실 가중치. 0=분류기 없음(2026-12-04 noscen 기본, 옛 scen은 0.01)
         "lambda_l0": 0,               # L0 희소화 페널티 가중치(기본값 — 보통 ACTIVE_LAMBDA_L0_OVERRIDE로 덮어씀)
         "lambda_l0_auto": False,          # lambda_l0 자동 계산 여부
         "lambda_l0_schedule": "delayed_warmup",  # none|delayed_warmup|exp_ramp|cyclic
